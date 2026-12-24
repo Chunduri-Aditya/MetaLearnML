@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pickle
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -65,6 +67,47 @@ def test_shared_evaluator_returns_fold_results_and_final_bundle(
     assert predictor.predict_raw(prepared.X_test.iloc[:2]).shape == (2,)
     with pytest.raises(ValueError, match="missing required"):
         loaded.predict(pd.DataFrame({"wrong": [1.0]}))
+
+
+@pytest.fixture
+def network_bundle(tmp_path, numeric_regression, numeric_strategy):
+    frame, target = numeric_regression
+    prepared = prepare_search_data(frame, target, "regression", cv_folds=3, random_state=42)
+    candidate = CandidateSpec.create(
+        "mlp_small_reg",
+        numeric_strategy,
+        TrainingConfig(max_epochs=1, early_stopping_patience=1, random_state=42),
+    )
+    final = fit_and_evaluate_final(
+        candidate,
+        prepared.X_development,
+        prepared.y_development,
+        prepared.X_test,
+        prepared.y_test,
+        prepared.dataset_meta,
+        "regression",
+        get_metric_spec("r2"),
+        selected_epochs=1,
+    )
+    path = save_pipeline_bundle(
+        final.fitted, tmp_path / "network_bundle", task_type="regression", metric_name="r2"
+    )
+    return path, prepared.X_test
+
+
+def test_network_bundle_reloads_and_predicts(network_bundle):
+    path, test_rows = network_bundle
+    assert load_pipeline_bundle(path).predict(test_rows.iloc[:3]).shape == (3,)
+
+
+def test_bundle_loader_refuses_model_file_that_carries_code(network_bundle, hostile_checkpoint):
+    path, _ = network_bundle
+    marker = hostile_checkpoint(path / "model_state.pt")
+    with pytest.raises(pickle.UnpicklingError):
+        try:
+            load_pipeline_bundle(path)
+        finally:
+            assert not marker.exists(), "code stored in the model file ran during loading"
 
 
 def test_failed_candidate_is_structured(numeric_regression):

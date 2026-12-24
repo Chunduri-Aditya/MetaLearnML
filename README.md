@@ -57,14 +57,16 @@ scope. Unseen categorical values are handled by fitted bundle preprocessors.
 
 ## Quick start
 
-Python 3.11 and CPU execution are the supported defaults.
+Python 3.11 and CPU execution are the supported defaults. `make setup` builds `.venv` with
+`python3.11`, or with [uv](https://docs.astral.sh/uv/) when `python3.11` is not on your PATH.
+It stops with a message when it finds neither, or when an existing `.venv` uses another
+Python version.
 
 ```bash
 git clone https://github.com/Chunduri-Aditya/MetaLearnML.git
 cd MetaLearnML
-python3.11 -m venv .venv
+make setup
 source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
 ```
 
 Try it on the bundled sample, the 150 row iris table from scikit-learn. The run takes 4 to 50 seconds on an Apple M3 Pro CPU. The first run after a fresh install took 50 seconds. Later runs took 4 to 5 seconds:
@@ -74,7 +76,19 @@ python main.py --autopilot examples/data/iris.csv --label species
 ```
 
 The report lands in `experiments/reports/` and the selected pipeline in `saved_models/`.
-Run your own CSV the same way:
+
+To do the same in the browser, start the page and open http://localhost:8501:
+
+```bash
+make ui
+```
+
+Pick the bundled iris sample or upload a CSV, choose the target column and press
+**Run search**. The page says in one sentence which pipeline won, shows its test score and
+draws the candidates that come close to it. The table of all ranked candidates is on the
+second tab. It runs the same search as the command above and writes to the same folders.
+
+Run your own CSV from the command line the same way:
 
 ```bash
 python main.py --autopilot /path/to/table.csv --label target
@@ -96,8 +110,8 @@ python main.py \
   --max-candidates 10
 ```
 
-Use `--exhaustive` to bypass candidate budgets and target-based stopping. The interactive
-workflow remains available through `python main.py`.
+Use `--exhaustive` to bypass candidate budgets and target-based stopping. `python main.py`
+without arguments lists every option.
 
 ## Evaluation contract
 
@@ -163,6 +177,10 @@ print(predictions)
 
 The old results-CSV predictor constructor remains as a deprecated compatibility adapter.
 
+Load only bundles that you created or trust. The network weights are loaded as plain
+tensors, but the preprocessor, the label encoder and scikit-learn models are joblib files,
+and loading a joblib file can run code.
+
 ## Reproducing the benchmark
 
 Third-party datasets are not stored in this repository. The reviewed manifest and lock
@@ -197,6 +215,13 @@ Committed evidence includes:
 - deterministic figures in [benchmarks/figures](benchmarks/figures).
 
 ## Development and CI
+
+The tests and the benchmark targets need a few packages that the quick start does not
+install. Add them once:
+
+```bash
+python -m pip install -r requirements-benchmark.txt
+```
 
 ```bash
 make lint

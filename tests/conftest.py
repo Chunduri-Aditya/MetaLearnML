@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+import torch
 
 from engine.candidates import CandidateSpec, TrainingConfig
 from engine.meta_history import MetaHistoryRecord
@@ -132,3 +133,31 @@ def tiny_csv(tmp_path: Path) -> Path:
         }
     ).to_csv(path, index=False)
     return path
+
+
+class _TouchOnUnpickle:
+    """Stands in for a hostile checkpoint: unpickling it creates a marker file."""
+
+    def __init__(self, marker: Path):
+        self.marker = marker
+
+    def __reduce__(self):
+        return (Path.touch, (self.marker,))
+
+
+@pytest.fixture
+def hostile_checkpoint(tmp_path: Path, monkeypatch):
+    """Return a writer for a checkpoint that creates a marker file when its code is run.
+
+    torch 2.6 refuses such files by default. The environment switch brings back the older
+    default, where a load without the flag is unsafe, so the tests prove that the loaders pass
+    the flag themselves and do not lean on the default.
+    """
+    monkeypatch.setenv("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
+    marker = tmp_path / "checkpoint_code_ran"
+
+    def write(path: Path) -> Path:
+        torch.save({"weights": _TouchOnUnpickle(marker)}, path)
+        return marker
+
+    return write

@@ -145,6 +145,14 @@ def load_csv_with_fallback(path: str) -> pd.DataFrame:
                 new_cols.append(col_str.replace(" ", "_"))
         df.columns = new_cols
 
+    # Cleaning can make two headers equal, for example "a" and "a ".
+    repeated = sorted({str(col) for col in df.columns[df.columns.duplicated()]})
+    if repeated:
+        raise ValueError(
+            f"Column names that appear more than once: {', '.join(repeated)}. "
+            "Rename them in the file, then load it again."
+        )
+
     return df
 
 
@@ -241,6 +249,12 @@ def load_raw_tabular_dataset(
         raise ValueError(f"Label column '{label_col}' not found. Available: {list(df.columns)}")
     X_df = df.drop(columns=[label_col])
     y_series = df[label_col]
+    blank = int((y_series.isna() | (y_series.astype(str).str.strip() == "")).sum())
+    if blank:
+        raise ValueError(
+            f"The target column '{label_col}' has empty values in {blank} of {len(df)} rows. "
+            "Remove or fill those rows, then run the search again."
+        )
     resolved_task = task_type or infer_task_type(y_series)
     checksum = hashlib.sha256(source.read_bytes()).hexdigest()
     return {

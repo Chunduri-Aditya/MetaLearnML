@@ -1,4 +1,5 @@
 import csv
+import pickle
 from pathlib import Path
 
 import numpy as np
@@ -128,3 +129,18 @@ def test_predict_raw_requires_bundle(legacy_predictor):
         predictor.predict_raw(pd.DataFrame({"a": [1.0]}))
     with pytest.raises(RuntimeError, match="bundle_path"):
         predictor.predict_dataframe(pd.DataFrame({"a": [1.0]}))
+
+
+def test_legacy_predictor_refuses_checkpoint_that_carries_code(tmp_path, hostile_checkpoint):
+    ckpt = tmp_path / "mlp_small.pth"
+    marker = hostile_checkpoint(ckpt)
+    results = _write_csv(
+        tmp_path / "results.csv",
+        ["model_name", "metric", "checkpoint_path"],
+        [["mlp_small", "0.8", str(ckpt)]],
+    )
+    with pytest.raises(pickle.UnpicklingError):
+        try:
+            BestModelPredictor(results_csv=results, in_dim=4, out_dim=3, device="cpu")
+        finally:
+            assert not marker.exists(), "code stored in the checkpoint ran during loading"

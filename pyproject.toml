@@ -1,7 +1,6 @@
 [tool.ruff]
 target-version = "py311"
 line-length = 100
-exclude = ["engine/legacy"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
@@ -14,7 +13,6 @@ indent-style = "space"
 [tool.coverage.run]
 branch = false
 source = ["engine", "models", "utils"]
-omit = ["engine/legacy/*"]
 
 [tool.coverage.report]
 fail_under = 70

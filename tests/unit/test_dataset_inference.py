@@ -11,6 +11,7 @@ from utils.datasets import (
     infer_feature_types,
     infer_task_type,
     load_csv_classification,
+    load_csv_with_fallback,
     load_raw_tabular_dataset,
     load_tabular_dataset,
     validate_dataset_size,
@@ -65,3 +66,24 @@ def test_legacy_classification_loader_and_target_helpers(tiny_csv):
     assert analyze_target(pd.Series(["a", "a", "b"]))["target_type"] == "binary"
     with pytest.raises(ValueError, match="too small"):
         validate_dataset_size(4, 2)
+
+
+def test_csv_loader_refuses_column_names_that_repeat_after_cleaning(tmp_path):
+    path = tmp_path / "twice.csv"
+    path.write_text("a,a ,label\n1,2,x\n3,4,y\n")
+    with pytest.raises(ValueError, match="more than once: a"):
+        load_csv_with_fallback(str(path))
+
+
+def test_raw_loader_refuses_a_target_with_empty_values(tmp_path):
+    path = tmp_path / "gaps.csv"
+    path.write_text("number,label\n1,a\n2,\n3,b\n")
+    with pytest.raises(ValueError, match="'label' has empty values in 1 of 3 rows"):
+        load_raw_tabular_dataset(str(path), label_col="label")
+
+
+def test_raw_loader_counts_target_cells_that_hold_only_spaces_as_empty(tmp_path):
+    path = tmp_path / "spaces.csv"
+    path.write_text("number,price\n1,2.5\n2, \n3,4.1\n")
+    with pytest.raises(ValueError, match="'price' has empty values in 1 of 3 rows"):
+        load_raw_tabular_dataset(str(path), label_col="price")

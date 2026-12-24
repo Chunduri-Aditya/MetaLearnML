@@ -107,7 +107,7 @@ class BestModelPredictor:
         else:
             # PyTorch model: load state dict
             self.model = build_model(model_name, in_dim, out_dim)
-            state_dict = torch.load(ckpt_path, map_location=self.device)
+            state_dict = torch.load(ckpt_path, map_location=self.device, weights_only=True)
             self.model.load_state_dict(state_dict)
             self.model.to(self.device)
             self.model.eval()

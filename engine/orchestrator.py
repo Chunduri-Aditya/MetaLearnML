@@ -322,6 +322,7 @@ def run_automl(config: AutoMLConfig) -> dict[str, Any]:
         "selection_cv_mean": search_result.selection_cv_mean,
         "selection_cv_std": search_result.selection_cv_std,
         "test_score": search_result.test_score,
+        "n_test_rows": len(prepared.X_test),
         "generalization_gap": search_result.generalization_gap,
         "bundle_path": search_result.bundle_path,
         "history_summary": history_summary,

@@ -190,6 +190,6 @@ def log_result_with_preprocessing(
                 metric_name,
                 metric,
                 ckpt_path,
-                seed or "",
+                "" if seed is None else seed,
             ]
         )

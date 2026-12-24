@@ -140,3 +140,12 @@ def test_log_result_with_preprocessing_defaults_to_blank_fields(tmp_path):
     assert row["model_name"] == "m"
     assert row["metric_name"] == ""
     assert row["seed"] == ""
+
+
+def test_log_result_with_preprocessing_records_seed_zero(tmp_path):
+    path = tmp_path / "p.csv"
+    init_results_file_with_preprocessing(str(path))
+    log_result_with_preprocessing(
+        str(path), SimpleNamespace(), 0.0, "k.pth", SimpleNamespace(), SimpleNamespace(), {}, seed=0
+    )
+    assert _read(path)[0]["seed"] == "0"

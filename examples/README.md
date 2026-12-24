@@ -1,56 +1,28 @@
-# Examples & Demos
+# Examples
 
-This folder contains example scripts and demos that demonstrate how to use the AutoML v2 engine.
+## The page: `app.py`
 
-**Important:** These files are **not used by the core AutoML pipeline**. They are safe to delete without breaking the main system.
+A Streamlit page on the v2 engine. Start it from the repository root and open
+http://localhost:8501:
 
----
-
-## Demo Scripts
-
-### `online_demo.py`
-Example script demonstrating online learning with the Iris dataset.
-
-**Usage:**
 ```bash
-python examples/online_demo.py
+make ui
 ```
 
-### `online_titanic_demo.py`
-Example script demonstrating online learning with the Titanic dataset.
+Pick the bundled iris sample or upload a CSV, choose the target column and press
+**Run search**. The page shows the winner, its test score and the ranked candidates as a
+table and a chart. It runs the same search as `python main.py --autopilot` and writes its
+report to `experiments/reports/` and the selected pipeline to `saved_models/`.
 
-**Usage:**
-```bash
-python examples/online_titanic_demo.py
-```
+## The sample: `data/iris.csv`
 
-### `stress_test.py`
-Stress test suite for testing the AutoML system on various datasets.
+The 150 row iris table from scikit-learn, with the target column `species`. The README quick
+start and the page both use it.
 
-**Usage:**
-```bash
-python examples/stress_test.py
-```
+## Older scripts
 
-### `app.py`
-Streamlit web application for interactive AutoML.
+The other scripts in this folder come from the first version of the project. The engine,
+the command line and the page do not use them.
 
-**Usage:**
-```bash
-streamlit run examples/app.py
-```
-
----
-
-## Utilities
-
-Utility scripts for data preparation, meta-model training, etc.
-
----
-
-## Notes
-
-- These scripts may use legacy imports (e.g., `from engine.legacy.search_controller_v0`)
-- They are kept for reference and demonstration purposes
-- For production use, use `main.py` with the dataset-agnostic intelligent mode
-
+`cleanup_agent.py` deletes and moves files of this repository unless it is started with
+`--dry-run`. Do not run it without that flag.

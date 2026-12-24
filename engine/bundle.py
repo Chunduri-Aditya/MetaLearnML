@@ -188,7 +188,9 @@ def load_pipeline_bundle(path: str | Path, *, device: str = "cpu") -> LoadedPipe
             int(manifest["transformed_input_dim"]),
             int(manifest["output_dim"]),
         )
-        state = torch.load(bundle_path / manifest["model_file"], map_location=device)
+        state = torch.load(
+            bundle_path / manifest["model_file"], map_location=device, weights_only=True
+        )
         model.load_state_dict(state)
         model.to(device)
         model.eval()
