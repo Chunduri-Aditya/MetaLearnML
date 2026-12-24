@@ -1,24 +1,19 @@
 # MetaLearnML
 
-[![CI](https://github.com/Chunduri-Aditya/MetaLearnML/actions/workflows/ci.yml/badge.svg)](https://github.com/Chunduri-Aditya/MetaLearnML/actions/workflows/ci.yml)
+An AutoML engine for tables that tests one question: can results on other datasets tell you which model pipeline to try first?
 
-Choosing a pipeline for a new table costs many full cross validation runs, one for each candidate pipeline.
-MetaLearnML tests whether a learned ordering of candidates can reach a good pipeline in fewer runs.
+**Why:** trying every candidate pipeline on a new table costs many full cross validation runs.
 
-MetaLearnML is a meta-learning AutoML engine for supervised tabular data. It extracts
-dataset and pipeline meta-features to rank preprocessing/model candidates, selects a
-pipeline with development-only cross-validation, and reports performance once on an
-untouched test partition.
+**Result:** on 15 OpenML datasets with 3 seeds, an order learned only from the other datasets reached a median Spearman rank correlation of 0.568 with the measured order, against 0.022 for random order. The default order of the engine reached 0.407. **The criterion for claiming a search speedup was not met.** [Benchmark report](benchmarks/reports/benchmark.md)
 
-The v2 implementation emphasizes reproducibility and testable evidence:
+**State:** first commit 11/2025, not deployed.
 
-- typed, content-addressed candidate records;
-- versioned meta-feature and experiment-history schemas;
-- exact model identity plus model-family features;
-- fold-local preprocessing and deterministic splits;
-- independent registry, random, proxy, meta, and proxy+meta ordering;
-- complete preprocessing/model bundles that accept raw DataFrames; and
-- a pinned, leave-one-dataset-out benchmark with committed result rows and plots.
+**Run it** from a clone of this repository (Python 3.11). The first run has no stored history, so it does not use the learned order.
+
+```bash
+make setup && source .venv/bin/activate
+python main.py --autopilot examples/data/iris.csv --label species
+```
 
 ## Evidence
 
@@ -28,20 +23,22 @@ pipelines. Exhaustive search is the reference only within that fixed candidate u
 
 | Published result | Value |
 |---|---:|
-| Proxy+meta median quality retention at budget 10 | 100.0% |
-| Proxy+meta median final-test normalized regret at budget 10 | 0.0 |
-| Median evaluation reduction vs. random to regret ≤ 0.05 | 0.0% |
-| Dataset-bootstrap 95% interval for that reduction | 0.0% to 50.0% |
+| Median saving in pipeline runs against random order (default order, regret at most 0.05) | 0.0% |
+| 95% interval of that saving, bootstrap over datasets | 0.0% to 50.0% |
 | Candidate-run failures retained in denominators | 18 |
 
-These values come directly from the committed [benchmark report](benchmarks/reports/benchmark.md)
-and [aggregate summary](benchmarks/results/aggregate_summary.json). The confidence
-interval does not establish a reliable reduction in evaluations, so this repository does
-not claim a measured search speedup.
+The median saving is 0.0 percent and its 95 percent interval runs from 0.0 to 50.0 percent,
+so the criterion for claiming a speedup is not met.
 
-No saving appears because random ordering already has median regret 0.001023 (`benchmarks/reports/benchmark.md` line 45, table "Ranking quality", row "Random"), so on this candidate set the learned ordering does not earn its cost.
+| Order of the candidates | Median Spearman with the measured order |
+|---|---:|
+| Random | 0.022 |
+| Proxy only | 0.029 |
+| Meta only (learned from the other datasets) | 0.568 |
+| Proxy plus meta (default) | 0.407 |
 
-![Ranking quality from the committed benchmark](benchmarks/figures/ranking_quality.svg)
+The values in both tables come from the committed [benchmark report](benchmarks/reports/benchmark.md)
+and [aggregate summary](benchmarks/results/aggregate_summary.json).
 
 ## Supported scope
 
@@ -69,7 +66,7 @@ make setup
 source .venv/bin/activate
 ```
 
-Try it on the bundled sample, the 150 row iris table from scikit-learn. The run takes 4 to 50 seconds on an Apple M3 Pro CPU. The first run after a fresh install took 50 seconds. Later runs took 4 to 5 seconds:
+Try it on the bundled sample, the 150 row iris table from scikit-learn. On an Apple M3 Pro CPU it runs in under a minute:
 
 ```bash
 python main.py --autopilot examples/data/iris.csv --label species
@@ -94,8 +91,12 @@ Run your own CSV from the command line the same way:
 python main.py --autopilot /path/to/table.csv --label target
 ```
 
-The defaults reserve 20% for untouched testing, select with five-fold CV, use seed 42,
-and enable proxy+meta ordering. Useful controls include:
+The defaults reserve 20% for untouched testing, select with five fold cross validation and
+use seed 42. The default order is proxy plus meta. On a fresh clone there is no stored
+history, so the first run falls back to an order without the learned part. The learned order
+starts once at least 20 compatible history rows exist. Rows from the same table count too, so
+a second run on iris learns from the first iris run and not from other datasets. Useful
+controls include:
 
 ```bash
 python main.py \
@@ -155,7 +156,7 @@ python scripts/migrate_meta_history.py \
 Missing columns fail validation. Invalid rows are summarized by reason, and training
 fails if more than 5% are rejected or fewer than 20 valid rows remain.
 
-## Loading a deployable bundle
+## Loading a saved pipeline
 
 Normal runs persist a directory containing the fitted preprocessor, fitted estimator or
 state, label encoder, expected columns/types, candidate configuration, metric metadata,
@@ -183,7 +184,7 @@ and loading a joblib file can run code.
 
 ## Reproducing the benchmark
 
-Third-party datasets are not stored in this repository. The reviewed manifest and lock
+The OpenML benchmark snapshots are not stored in this repository. The reviewed manifest and lock
 pin OpenML task/dataset versions, targets, licenses, provider checksums, and local
 snapshot SHA-256 values. Downloads go to the ignored `benchmarks/cache/` directory.
 
@@ -196,11 +197,13 @@ make benchmark-report-check
 ```
 
 `benchmark-smoke` is offline and generates two local fixtures. `benchmark-report-check`
-regenerates evidence in a temporary directory and compares artifact hashes. The full
+rebuilds the report files from the stored result rows in a temporary directory and compares
+hashes. It does not repeat the measurements. The full
 benchmark workflow is manual and sharded; it uploads results for review and never commits
 or publishes changed evidence automatically.
 
-The benchmark run recorded this evidence from a dirty working tree (`benchmarks/reports/benchmark.md` line 64), and `python -m benchmarks.run report-check` reproduces the committed hashes.
+The published run was made from uncommitted code, before the v2 engine was first committed.
+The exact code of that run cannot be checked out.
 
 Committed evidence includes:
 
@@ -216,11 +219,13 @@ Committed evidence includes:
 
 ## Development and CI
 
+[![CI](https://github.com/Chunduri-Aditya/MetaLearnML/actions/workflows/ci.yml/badge.svg)](https://github.com/Chunduri-Aditya/MetaLearnML/actions/workflows/ci.yml)
+
 The tests and the benchmark targets need a few packages that the quick start does not
-install. Add them once:
+install. Add them once, in the versions that CI uses:
 
 ```bash
-python -m pip install -r requirements-benchmark.txt
+python -m pip install -r benchmarks/environment/requirements-lock.txt
 ```
 
 ```bash
@@ -249,8 +254,18 @@ raw table
   -> shared fold-local evaluator (sequential or parallel)
   -> selected candidate refit on development rows
   -> one untouched-test evaluation
-  -> deployable bundle + schema-v2 history + reports
+  -> saved pipeline + schema-v2 history + reports
 ```
+
+Properties of the v2 engine:
+
+- typed, content-addressed candidate records;
+- versioned meta-feature and experiment-history schemas;
+- exact model identity plus model-family features;
+- fold-local preprocessing and deterministic splits;
+- independent registry, random, proxy, meta, and proxy+meta ordering;
+- complete preprocessing/model bundles that accept raw DataFrames; and
+- a pinned, leave-one-dataset-out benchmark with committed result rows and plots.
 
 Key modules:
 
@@ -271,6 +286,9 @@ Run the read API with:
 make web
 ```
 
+The API has no login and `make web` listens on all network interfaces. Use it only on a
+network you trust.
+
 Graph records store candidate IDs, model identity/family, structured preprocessing,
 objective/display metric values, and provenance. Ranking queries sort by the maximized
 objective rather than by a natural metric whose direction may differ.
@@ -281,18 +299,19 @@ objective rather than by a natural metric whose direction may differ.
   28–36-pipeline universe; it does not establish global model optimality.
 - The published method runtime plot uses measured fold times with replay-equivalent
   ordering overhead. A separately controlled cold wall-clock study remains future work.
-- Candidate failures are retained, but power transformation failed on
-  [18 candidate runs](benchmarks/reports/benchmark.md) in the published evidence.
+- On the dataset `micro-mass` the default order lost quality at 10 runs: macro F1 0.797
+  against 0.915 for the exhaustive search.
+- Candidate failures are retained. The power transformation failed on 18 candidate runs, all
+  on the dataset `house-prices-nominal`
+  ([candidate rows](benchmarks/results/candidate_results.csv.gz)).
 - Meta-ranking has a cold-start limitation when fewer than 20 compatible history rows
   exist.
 - Text columns and non-tabular tasks are unsupported.
 
-## References
-
-- Chelsea Finn, Pieter Abbeel and Sergey Levine, 2017. "Model-Agnostic Meta-Learning for Fast Adaptation of Deep Networks." https://arxiv.org/abs/1703.03400
-
-The paper is background reading on meta learning. This repository does not implement MAML.
-
 ## License
 
 This project uses the [MIT License](LICENSE).
+
+## How this was built
+
+Built with AI coding agents as a supporting tool. The architecture, the thinking and the planning are mine.
