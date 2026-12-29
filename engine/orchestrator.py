@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
+import shlex
 import time
 import uuid
+from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
+import torch
 
 from engine.config import AutoMLConfig
+from engine.evaluator import MetricSpec, get_metric_spec
 from engine.meta_history import (
     MetaHistoryRecord,
     MetaHistoryValidationError,
@@ -29,6 +36,30 @@ from utils.datasets import load_raw_tabular_dataset
 
 def _safe_name(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", value).strip("_") or "dataset"
+
+
+def _digest(*parts: str) -> str:
+    return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()
+
+
+def _bundle_dir(ckpt_dir: str, dataset_name: str, columns: list[str], target_name: str) -> Path:
+    """Return the folder for the saved pipeline of this table.
+
+    The plain folder name goes to the first table that uses it. A table of the same name with
+    other columns or another target gets a folder of its own. With the same columns and target
+    the new pipeline replaces the old one, because it can do the same job.
+    """
+    name = _safe_name(dataset_name)
+    plain = Path(ckpt_dir) / f"{name}_best_pipeline"
+    manifest_path = plain / "manifest.json"
+    if manifest_path.exists():
+        saved = json.loads(manifest_path.read_text())
+        # Pipelines saved before the target was recorded are compared by their columns alone.
+        saved_target = saved.get("target_name") or target_name
+        if (sorted(saved["input_columns"]), saved_target) != (sorted(columns), target_name):
+            own = _digest(*sorted(columns), target_name)[:8]
+            return Path(ckpt_dir) / f"{name}_{own}_best_pipeline"
+    return plain
 
 
 def _result_rows(search_result, dataset_name: str, task_type: str) -> list[dict[str, Any]]:
@@ -102,6 +133,7 @@ def _history_records(
     metric_name: str,
     random_state: int,
     run_id: str,
+    drop_columns: tuple[str, ...],
 ) -> list[MetaHistoryRecord]:
     environment_hash, _ = environment_fingerprint()
     commit = repository_commit()
@@ -117,7 +149,12 @@ def _history_records(
                     run_id=run_id,
                     dataset_id=str(raw["dataset_id"]),
                     dataset_version=str(raw["dataset_version"]),
-                    dataset_checksum=str(raw["dataset_checksum"]),
+                    # The history tells tables apart by this checksum. Another target of the same
+                    # file is another task, so the target is part of it. So is the same file
+                    # without some of its columns.
+                    dataset_checksum=_digest(
+                        raw["dataset_checksum"], raw["target_name"], *sorted(set(drop_columns))
+                    ),
                     dataset_name=str(raw["dataset_name"]),
                     task_type=task_type,
                     n_samples=int(meta["n_samples"]),
@@ -145,6 +182,28 @@ def _history_records(
     return records
 
 
+def _naive_score(prepared, task_type: str, metric: MetricSpec) -> float:
+    """Score one answer for every test row: the most common class or the mean in development."""
+    if task_type == "regression":
+        outputs = torch.full((len(prepared.y_test), 1), float(np.mean(prepared.y_development)))
+    else:
+        counts = np.bincount(prepared.y_development)
+        outputs = torch.zeros((len(prepared.y_test), len(counts)))
+        outputs[:, counts.argmax()] = 1.0
+    return metric.score_tensors(torch.from_numpy(prepared.y_test), outputs)[1]
+
+
+def _failure_reasons(search_result) -> list[str]:
+    """Return the most frequent reasons for failed folds, each with its number of folds."""
+    reasons = Counter(
+        fold.failure_reason
+        for candidate in search_result.candidate_results
+        for fold in candidate.fold_results
+        if fold.failure_reason
+    )
+    return [f"{count} folds: {reason}" for reason, count in reasons.most_common(3)]
+
+
 def _log_optional_neo4j(
     dataset_name: str,
     task_type: str,
@@ -154,6 +213,9 @@ def _log_optional_neo4j(
     outer_seed: int,
 ) -> None:
     if search_result.best_candidate is None:
+        return
+    # Nobody who has not asked for the graph needs a warning about it.
+    if not any(name.startswith("NEO4J_") for name in os.environ):
         return
     try:
         from graph.neo4j_client import Neo4jGraph
@@ -199,26 +261,59 @@ def run_automl(config: AutoMLConfig) -> dict[str, Any]:
         label_col=config.label_col,
         dataset_name=config.dataset_name,
         task_type=config.task_type,
+        drop_columns=config.drop_columns,
     )
     task_type = "regression" if raw["task_type"] == "regression" else "classification"
     metric_name = config.metric_name or ("r2" if task_type == "regression" else "f1_macro")
+    metric_kind = get_metric_spec(metric_name).task_kind
+    if metric_kind != task_type:
+        raise ValueError(
+            f"{metric_name} is a {metric_kind} metric and this target is {task_type}. "
+            "Change --metric or set --task."
+        )
+    numeric_target = pd.api.types.is_numeric_dtype(raw["y_series"])
+    if task_type == "regression" and not numeric_target:
+        raise ValueError(
+            f"The target column '{raw['target_name']}' does not hold numbers, so it cannot be "
+            "estimated with --task regression."
+        )
     base_meta = {
         "dataset_id": raw["dataset_id"],
         "dataset_version": raw["dataset_version"],
         "dataset_checksum": raw["dataset_checksum"],
         "dataset_name": raw["dataset_name"],
     }
-    prepared = prepare_search_data(
-        raw["X_df"],
-        raw["y_series"].to_numpy(),
-        task_type,
-        base_meta=base_meta,
-        test_ratio=config.test_ratio,
-        cv_folds=config.cv_folds,
-        cv_repeats=config.cv_repeats,
-        random_state=config.random_state,
-        target_name=raw["target_name"],
+    try:
+        prepared = prepare_search_data(
+            raw["X_df"],
+            raw["y_series"].to_numpy(),
+            task_type,
+            base_meta=base_meta,
+            test_ratio=config.test_ratio,
+            cv_folds=config.cv_folds,
+            cv_repeats=config.cv_repeats,
+            random_state=config.random_state,
+            target_name=raw["target_name"],
+        )
+    except ValueError as error:
+        # Whole numbers that seldom repeat, such as ages, are easily guessed to be classes.
+        guessed_classes = config.task_type is None and task_type == "classification"
+        rarest = raw["y_series"].value_counts().min()
+        if guessed_classes and numeric_target and rarest < 2 * config.cv_folds:
+            raise ValueError(
+                f"{error}. If '{raw['target_name']}' is a number to estimate, "
+                "use --task regression."
+            ) from error
+        raise
+    smallest_scored_part = min(
+        len(prepared.y_test), *(len(fold.validation_indices) for fold in prepared.folds)
     )
+    if metric_name == "r2" and smallest_scored_part < 2:
+        raise ValueError(
+            "R² needs at least 2 rows in the test part and in every fold. "
+            f"This table has {len(raw['X_df'])} rows for {config.cv_folds} folds. "
+            "Add rows, lower --cv-folds, or use --metric rmse."
+        )
     dataset_name = raw["dataset_name"]
     options = SearchOptions(
         ordering_mode=config.ordering_mode,
@@ -232,7 +327,11 @@ def run_automl(config: AutoMLConfig) -> dict[str, Any]:
         device=config.device,
         target_metric=config.target_metric,
         refit_on_development=config.refit_on_development,
-        bundle_dir=str(Path(config.ckpt_dir) / f"{_safe_name(dataset_name)}_best_pipeline"),
+        bundle_dir=str(
+            _bundle_dir(
+                config.ckpt_dir, dataset_name, list(raw["X_df"].columns), raw["target_name"]
+            )
+        ),
     )
     search_result = run_ranked_search(
         prepared.X_development,
@@ -265,14 +364,20 @@ def run_automl(config: AutoMLConfig) -> dict[str, Any]:
             search_result.metric_name,
             config.random_state,
             run_id,
+            config.drop_columns,
         )
         if records:
-            history_summary = append_history_records("experiments/meta_train.csv", records)
             learner = MetaLearner(
                 task_type=task_type,
                 metric_name=search_result.metric_name,
             )
             try:
+                history_summary = append_history_records(
+                    "experiments/meta_train.csv",
+                    records,
+                    # Until commit 1521f1f the history held the checksum of the file alone.
+                    previous_checksum=raw["dataset_checksum"],
+                )
                 learner.train(history_summary.dataframe)
                 learner.save()
             except MetaHistoryValidationError as exc:
@@ -304,6 +409,15 @@ def run_automl(config: AutoMLConfig) -> dict[str, Any]:
         }
         for result in search_result.candidate_results
     ]
+    # A search in which every candidate failed has no test score to compare with.
+    naive_score = (
+        None
+        if search_result.test_score is None
+        else _naive_score(prepared, task_type, get_metric_spec(metric_name))
+    )
+    failure_reasons = _failure_reasons(search_result)
+    has_target = config.target_metric is not None
+    predict = ["python", "main.py", "--predict", search_result.bundle_path or ""]
     report_paths = generate_report(
         dataset_name=dataset_name,
         task_type=task_type,
@@ -312,8 +426,24 @@ def run_automl(config: AutoMLConfig) -> dict[str, Any]:
         dataset_meta=prepared.dataset_meta,
         time_taken=elapsed,
         output_dir=config.report_dir,
+        run={
+            "target_name": raw["target_name"],
+            "test_rows": len(prepared.X_test),
+            "candidates_tried": len(all_results),
+            "candidates_total": len(search_result.proposed_ranking),
+            "naive_score": naive_score,
+            "learned_order_used": bool(search_result.predicted_scores),
+            "learned_order_reason": search_result.meta_ranking_reason,
+            "target_metric": config.target_metric,
+            "target_reached": search_result.reached_target if has_target else None,
+            "failure_reasons": failure_reasons,
+            "predict_command": (
+                f"{shlex.join(predict)} --input new_rows.csv" if search_result.bundle_path else None
+            ),
+        },
     )
     return {
+        "task_type": task_type,
         "best_info": legacy["best_info"],
         "all_results": all_results,
         "report_paths": report_paths,
@@ -323,6 +453,8 @@ def run_automl(config: AutoMLConfig) -> dict[str, Any]:
         "selection_cv_std": search_result.selection_cv_std,
         "test_score": search_result.test_score,
         "n_test_rows": len(prepared.X_test),
+        "naive_score": naive_score,
+        "failure_reasons": failure_reasons,
         "generalization_gap": search_result.generalization_gap,
         "bundle_path": search_result.bundle_path,
         "history_summary": history_summary,

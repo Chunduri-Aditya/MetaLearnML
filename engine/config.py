@@ -20,6 +20,7 @@ class AutoMLConfig:
     csv_path: str
     label_col: str | None = None
     dataset_name: str | None = None
+    drop_columns: tuple[str, ...] = ()  # Columns of the table that the search leaves out
 
     # Task & Metric
     task_type: str | None = None  # Auto-detected if None

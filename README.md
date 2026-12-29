@@ -2,6 +2,44 @@
 
 An AutoML engine for tables that tests one question: can results on other datasets tell you which model pipeline to try first?
 
+## In plain words
+
+**What it is.** A tool that takes a table, such as a spreadsheet saved as CSV, and finds a
+way to predict one of its columns. It tests many recipes, picks the best and saves it for
+use on new rows. A recipe is one way to clean the numbers plus one prediction method. It
+also keeps notes on past tables and uses them to guess which recipes to try first. The notes
+start empty, so they can play a part from the second run on.
+
+**Why it exists.** Think of an analyst who gets a new table every week. No recipe is best for
+every table, so she tests dozens each time, and each test makes her wait. She has done this
+on many tables before. Can those old results tell her where to start?
+
+**How it helps.** She gives one command, a file and a column name. She gets the winning
+recipe, a score on rows the search never saw, the score of always guessing the same answer to
+compare it with, and a saved model. A second command fills in that column for new rows. The
+answer to her question is honest too: so far the notes do not save tests reliably. In the demo
+they led to the best recipe sooner than a random order on 1 of 4 tables
+([recorded run](docs/showcase/evidence/08-demo.txt)). On the 15 tables of the larger test, simply
+starting with what did best on average elsewhere needed no more tests than the learned order on 14
+([recorded run](docs/showcase/evidence/07-baseline.txt)).
+
+See the [demo page](docs/showcase/index.html), or run the demo after `make setup`:
+
+```bash
+make demo
+```
+
+It needs no key and no download, shows its progress and checks its own claims at the end. In the
+[recorded run](docs/showcase/evidence/08-demo.txt) the first three tables took 14 seconds together and
+the last one 173 seconds. How long the last one takes depends on what else the computer does: another
+run needed [almost 18 minutes](docs/showcase/evidence/01-demo-rerun.txt).
+
+**What is still open.** The saving is not proven, and the everyday command starts without
+notes. The demo page lists what the tool does not do yet and what the owner has to decide or
+check next. Open the page in a browser from a copy of the project.
+
+## In technical terms
+
 **Why:** trying every candidate pipeline on a new table costs many full cross validation runs.
 
 **Result:** on 15 OpenML datasets with 3 seeds, an order learned only from the other datasets reached a median Spearman rank correlation of 0.568 with the measured order, against 0.022 for random order. The default order of the engine reached 0.407. **The criterion for claiming a search speedup was not met.** [Benchmark report](benchmarks/reports/benchmark.md)
@@ -40,15 +78,48 @@ so the criterion for claiming a speedup is not met.
 The values in both tables come from the committed [benchmark report](benchmarks/reports/benchmark.md)
 and [aggregate summary](benchmarks/results/aggregate_summary.json).
 
+## Added after the benchmark (exploratory)
+
+The benchmark compares the learned order with a random one. A fairer opponent is a plain average
+order: try first what did best on average on the other datasets. It learns nothing. This
+comparison was added after the results were known. It is exploratory and not part of the criterion
+above, and the published tables are unchanged.
+
+```bash
+python scripts/baseline_replay.py
+```
+
+It reads the stored result rows, runs no recipe and checks itself against the published summary.
+It needs the packages from [Development and CI](#development-and-ci). The count is the number of
+tests until the regret is at most 0.05, at the test budgets of the benchmark, against a random
+order ([recorded run](docs/showcase/evidence/07-baseline.txt)):
+
+| Order | Datasets with fewer tests | Same | More | Median saving | 95% interval |
+|---|---:|---:|---:|---:|---:|
+| Average order | 6 | 9 | 0 | 0.0% | 0.0% to 66.7% |
+| Meta only (learned) | 5 | 8 | 2 | 0.0% | 0.0% to 40.0% |
+| Proxy plus meta (default) | 6 | 7 | 2 | 0.0% | 0.0% to 50.0% |
+
+What it means:
+
+- The learned order shows no gain over the plain average. Against the learned order alone, the
+  average order needs fewer tests on 5 datasets, the same number on 9 and more on 1.
+- On six of the 15 datasets a random order has a good enough recipe at the first test, so there no
+  order can save anything at these budgets.
+
+Whether the engine should use the average order is an open decision. It does not use it today.
+
 ## Supported scope
 
 - Supervised tabular classification and regression
-- Numeric and categorical feature columns, including missing values
+- Numeric and categorical feature columns, including missing values. A True/False column counts as
+  numbers, also when it has empty cells ([recorded run](docs/showcase/evidence/10-true-false-columns.txt))
 - Binary and multiclass labels
 - scikit-learn estimators and PyTorch MLP candidates in the registry
 - Macro F1 by default for classification and R² by default for regression
 
-Free-text feature columns are unsupported in v2 and cause an actionable error. Time
+Free-text feature columns are unsupported in v2. When the command refuses a table, for this or
+another reason, it prints the reason on one line and exits with code 2. Time
 series, image, audio, multilabel, survival, and unsupervised tasks are outside the current
 scope. Unseen categorical values are handled by fitted bundle preprocessors.
 
@@ -72,7 +143,9 @@ Try it on the bundled sample, the 150 row iris table from scikit-learn. On an Ap
 python main.py --autopilot examples/data/iris.csv --label species
 ```
 
-The report lands in `experiments/reports/` and the selected pipeline in `saved_models/`.
+The report lands in `experiments/reports/` and the selected pipeline in `saved_models/`. The last
+lines of the output name both. Under the test score the output shows what always guessing the same
+answer scores on the same rows. A winner that is not clearly better has learned little.
 
 To do the same in the browser, start the page and open http://localhost:8501:
 
@@ -81,9 +154,12 @@ make ui
 ```
 
 Pick the bundled iris sample or upload a CSV, choose the target column and press
-**Run search**. The page says in one sentence which pipeline won, shows its test score and
-draws the candidates that come close to it. The table of all ranked candidates is on the
-second tab. It runs the same search as the command above and writes to the same folders.
+**Run search**. When the guessed task is wrong, set it under **Task** first. Under **Columns to
+leave out** you can drop columns. The page says in one
+sentence which pipeline won, shows its test score and draws the candidates that come close to it.
+The table of all ranked candidates is on the second tab. Under the result you can upload new rows
+and download them with their predictions. It runs the same search as the command above and writes
+to the same folders.
 
 Run your own CSV from the command line the same way:
 
@@ -113,6 +189,34 @@ python main.py \
 
 Use `--exhaustive` to bypass candidate budgets and target-based stopping. `python main.py`
 without arguments lists every option.
+
+The tool guesses from the target column whether to pick a class or to estimate a number, and the
+output names the guess. Whole numbers that repeat, such as ages, can be taken for classes. Set the
+task yourself with `--task regression` or `--task classification`:
+
+```bash
+python main.py --autopilot people.csv --label age --task regression
+```
+
+A customer number or a date differs in nearly every row and seldom helps on new rows. The output
+names such a column when it holds text or dates. It names a column of whole numbers only when the
+column name ends in `_id`, so look for the others yourself
+([recorded run](docs/showcase/evidence/check3-tests.txt)). All of them are used unless you leave them
+out. `--drop` takes one column and can be given more than once
+([recorded run](docs/showcase/evidence/09-leave-columns-out.txt)):
+
+```bash
+python main.py --autopilot customers.csv --label stayed --drop customer_id --drop joined
+```
+
+Then use the saved pipeline on new rows, a CSV with the same columns and without the target:
+
+```bash
+python main.py --predict saved_models/people_best_pipeline --input new_people.csv --output predicted.csv
+```
+
+`predicted.csv` holds the same rows with one more column, here `predicted_age`. The last line of a
+search prints the `--predict` command for the pipeline it just saved.
 
 ## Evaluation contract
 
@@ -154,16 +258,47 @@ python scripts/migrate_meta_history.py \
 ```
 
 Missing columns fail validation. Invalid rows are summarized by reason, and training
-fails if more than 5% are rejected or fewer than 20 valid rows remain.
+fails if more than 5% are rejected or fewer than 20 valid rows remain. A search still finishes
+and writes its report then, and its output says why the history was not used. The same holds for a
+history file that cannot be read as a CSV at all, for example an empty one. The file is left as it is.
+
+For a local file, `dataset_checksum` covers the file, the name of the target column and the names of
+the columns left out with `--drop`. Runs on two targets of one table are two tasks, and the history
+keeps the rows of both. Rows of an older version, whose checksum covers the file alone, get the new
+checksum at the next run on the same table.
 
 ## Loading a saved pipeline
+
+The iris quick start writes its pipeline to `saved_models/iris_best_pipeline`. Put new flowers into
+a CSV with the same columns and run:
+
+```bash
+python main.py --predict saved_models/iris_best_pipeline --input new_rows.csv
+```
+
+It prints the rows with one more column, `predicted_species`
+([recorded run](docs/showcase/evidence/06-predict.txt)). With `--output FILE` it writes them into a
+file. A target column in the new file plays no part. When the file already has a column
+`predicted_species`, that one stays and the new one is named `predicted_species_new`. When a column
+is missing, or holds text where the training table had numbers, when the rows have more cells than the
+header line ([recorded run](docs/showcase/evidence/11-broken-files.txt)), or when a file of the saved
+pipeline is damaged, the command says so on one line and exits with code 2. It gives the predicted
+value alone and not how sure the model is. Your own cells come back as they are written in the file,
+so a code such as `007` stays `007` and an empty cell stays empty.
+
+Load only pipelines that you created or trust. The network weights are loaded as plain
+tensors, but the preprocessor, the label encoder and scikit-learn models are joblib files,
+and loading a joblib file can run code.
 
 Normal runs persist a directory containing the fitted preprocessor, fitted estimator or
 state, label encoder, expected columns/types, candidate configuration, metric metadata,
 and package/schema versions.
 
-The iris quick start writes its bundle to `saved_models/iris_best_pipeline`. Run this from the
-repository root:
+The folder is named after the CSV file. A later run on a table with the same name, columns and
+target replaces it. A table of the same name with other columns or another target gets its own
+folder, with eight more characters in the name.
+
+From Python the same pipeline takes a DataFrame. Run this from the repository root:
 
 ```python
 import pandas as pd
@@ -177,10 +312,6 @@ print(predictions)
 ```
 
 The old results-CSV predictor constructor remains as a deprecated compatibility adapter.
-
-Load only bundles that you created or trust. The network weights are loaded as plain
-tensors, but the preprocessor, the label encoder and scikit-learn models are joblib files,
-and loading a joblib file can run code.
 
 ## Reproducing the benchmark
 
@@ -286,8 +417,8 @@ Run the read API with:
 make web
 ```
 
-The API has no login and `make web` listens on all network interfaces. Use it only on a
-network you trust.
+The API has no login, so `make web` listens on this computer alone. To let other computers on a
+network you trust reach it, run `make web WEB_HOST=0.0.0.0`.
 
 Graph records store candidate IDs, model identity/family, structured preprocessing,
 objective/display metric values, and provenance. Ranking queries sort by the maximized

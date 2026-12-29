@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import runpy
+import subprocess
+from pathlib import Path
+
 import pytest
+import uvicorn
+from fastapi.middleware.cors import CORSMiddleware
 
 from graph.neo4j_client import Neo4jConfig, Neo4jGraph
 from web import app as web_app
@@ -29,6 +35,30 @@ def test_api_root_and_mocked_dataset_query(monkeypatch):
     response = web_app.list_datasets()
     assert response["datasets"][0]["name"] == "fixture"
     assert fake.closed
+
+
+def test_api_does_not_let_other_sites_use_a_login():
+    (cors,) = [entry for entry in web_app.app.user_middleware if entry.cls is CORSMiddleware]
+    assert not cors.kwargs.get("allow_credentials")
+
+
+def test_api_listens_on_this_computer_alone_unless_told_otherwise(monkeypatch):
+    def command(*settings: str) -> str:
+        return subprocess.run(
+            ["make", "--dry-run", "web", *settings],
+            cwd=Path(__file__).resolve().parents[2],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+
+    assert "--host 127.0.0.1 " in command()
+    assert "--host 0.0.0.0 " in command("WEB_HOST=0.0.0.0")
+
+    started = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **settings: started.update(settings))
+    runpy.run_path(web_app.__file__, run_name="__main__")
+    assert started["host"] == "127.0.0.1"
 
 
 def test_graph_logging_records_objective_and_structured_preprocessor(monkeypatch):

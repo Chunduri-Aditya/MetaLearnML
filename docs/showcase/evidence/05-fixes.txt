@@ -1,0 +1,55 @@
+(all commands run one after the other in the fresh copy that evidence/02-iris-command.txt used, so one run on iris came before)
+(lines that start with [INFO] or [WARN] and the title lines are left out)
+
+1. Another table that is also called iris.csv, with other column names
+$ python main.py --autopilot tables/kaggle_copy/iris.csv --label flower_species
+Best model: svm_clf, preprocessing: median_standard
+Tried: 14 of 14 candidates
+Cross validation: 0.9666 f1_macro
+Untouched test: 0.9666 (30 rows)
+Learned order: used, from earlier runs
+Saved pipeline: saved_models/iris_bc5efeb5_best_pipeline
+Report: experiments/reports/iris_20261227_060452.md
+
+$ ls saved_models
+iris_bc5efeb5_best_pipeline
+iris_best_pipeline
+
+2. The same file with another target: the history keeps the rows of both targets
+$ python -c 'import pandas as pd; h=pd.read_csv("experiments/meta_train.csv"); print(len(h), "rows,", h["dataset_checksum"].nunique(), "different tasks")'   (repeated after each run below)
+140 rows, 2 different tasks
+$ python main.py --autopilot examples/data/iris.csv --label petal_width
+Best model: svm_reg, preprocessing: median_standard_ordinal_most_frequent
+Tried: 20 of 72 candidates
+Cross validation: 0.9466 r2
+Untouched test: 0.9494 (30 rows)
+Learned order: not used. No compatible trained meta-model; stable fallback used
+Saved pipeline: saved_models/iris_a935079f_best_pipeline
+Report: experiments/reports/iris_20261227_060502.md
+240 rows, 3 different tasks
+$ python main.py --autopilot examples/data/iris.csv --label sepal_width
+Best model: svm_reg, preprocessing: median_standard_onehot_constant
+Tried: 20 of 72 candidates
+Cross validation: 0.6006 r2
+Untouched test: 0.3127 (30 rows)
+Learned order: used, from earlier runs
+Saved pipeline: saved_models/iris_37346f4a_best_pipeline
+Report: experiments/reports/iris_20261227_060510.md
+340 rows, 4 different tasks
+
+$ ls saved_models
+iris_37346f4a_best_pipeline
+iris_a935079f_best_pipeline
+iris_bc5efeb5_best_pipeline
+iris_best_pipeline
+
+3. Tables that the command refuses
+$ python main.py --autopilot tables/only_target.csv --label species
+The search could not run. The table has no column besides the target 'species', so there is nothing to predict it from. Columns named id or index do not count.
+exit code: 2
+$ python main.py --autopilot tables/not_there.csv --label species
+The search could not run. CSV file not found: tables/not_there.csv
+exit code: 2
+$ python main.py --autopilot examples/data/iris.csv --label colour
+The search could not run. Label column 'colour' not found. Available: ['sepal_length', 'sepal_width', 'petal_length', 'petal_width', 'species']
+exit code: 2

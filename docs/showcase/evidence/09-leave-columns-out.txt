@@ -1,0 +1,80 @@
+(run in the fresh copy of dc1e7e0 that evidence/02-iris-command.txt used, right after that run)
+(tables/customers.csv: 120 made up customers; lines that start with [INFO] and the title lines are left out)
+
+$ head -3 tables/customers.csv
+customer_id,joined,visits,town,stayed
+C1000,2024-01-01,7,Rome,no
+C1001,2024-01-02,4,Oslo,no
+
+1. The command names the columns that differ in nearly every row, and uses them
+$ python main.py --autopilot tables/customers.csv --label stayed
+[WARN] The column 'customer_id' is different in nearly every row. To leave it out use --drop customer_id
+[WARN] The column 'joined' is different in nearly every row. To leave it out use --drop joined
+Task: classification (guessed from the target column; set it with --task)
+Best model: svm_clf, preprocessing: median_standard_onehot_most_frequent
+Tried: 20 of 56 candidates
+Cross validation: 0.8794 f1_macro
+Untouched test: 0.9577 (24 rows)
+Always guessing the same answer: 0.3514
+Learned order: used, from earlier runs
+Saved pipeline: saved_models/customers_best_pipeline
+Report: experiments/reports/customers_20261227_092444.md
+Predict new rows: python main.py --predict saved_models/customers_best_pipeline --input new_rows.csv
+exit code: 0
+
+2. The same table without these two columns
+$ python main.py --autopilot tables/customers.csv --label stayed --drop customer_id --drop joined
+Task: classification (guessed from the target column; set it with --task)
+Best model: rf, preprocessing: knn_standard_onehot_most_frequent
+Tried: 20 of 56 candidates
+Cross validation: 0.9267 f1_macro
+Untouched test: 0.8286 (24 rows)
+Always guessing the same answer: 0.3514
+Learned order: used, from earlier runs
+Saved pipeline: saved_models/customers_3029f1ad_best_pipeline
+Report: experiments/reports/customers_20261227_092514.md
+Predict new rows: python main.py --predict saved_models/customers_3029f1ad_best_pipeline --input new_rows.csv
+exit code: 0
+
+3. The saved recipe does not ask for the columns, and a file that has them can be used as it is
+$ cat new_customers.csv
+visits,town
+3,Lima
+25,Oslo
+$ python main.py --predict saved_models/customers_3029f1ad_best_pipeline --input new_customers.csv
+visits,town,predicted_stayed
+3,Lima,no
+25,Oslo,yes
+exit code: 0
+$ python main.py --predict saved_models/customers_3029f1ad_best_pipeline --input tables/customers.csv | head -3
+customer_id,joined,visits,town,stayed,predicted_stayed
+C1000,2024-01-01,7,Rome,no,no
+C1001,2024-01-02,4,Oslo,no,no
+
+4. A column that is not there
+$ python main.py --autopilot tables/customers.csv --label stayed --drop client
+The search could not run. Columns to drop that are not in the table: client. Available: ['customer_id', 'joined', 'visits', 'town', 'stayed']. Columns named id or index are always left out.
+exit code: 2
+
+5. What the report says about the second run
+$ sed -n '14,33p' experiments/reports/customers_20261227_092514.md
+- Candidate: 317ddb0e9463e8f7d267cf4499c5b71619ecc676814fe8b49946616457227854
+- Model: rf
+- Preprocessing: knn_standard_onehot_most_frequent
+- Selection CV mean: 0.9266537220948985
+- Selection CV std: 0.04178584050014489
+- Untouched test score: 0.8285714285714285
+- Always guessing the same answer: 0.35135135135135137
+- Direction-adjusted generalization gap: 0.09808229352346998
+
+## The run
+
+- Target column: stayed
+- Test rows: 24
+- Candidates tried: 20 of 56
+- Learned order: used, from earlier runs
+- Predict new rows: `python main.py --predict saved_models/customers_3029f1ad_best_pipeline --input new_rows.csv`
+
+## Candidate results
+
+| Model | Preprocessing | CV mean | CV std | Status |

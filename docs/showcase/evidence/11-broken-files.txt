@@ -1,0 +1,79 @@
+(before: the code of ecbd20f. after: a copy of the committed files of a5c8740.
+ The saved pipeline is the one from: python main.py --autopilot examples/data/iris.csv --label species)
+
+1. New rows that end with a comma which the header line does not have
+$ cat tail.csv
+sepal_length,sepal_width,petal_length,petal_width
+5.0,3.4,1.5,0.2,
+6.1,2.8,4.5,1.4,
+6.9,3.1,5.8,2.2,
+
+BEFORE
+$ python main.py --predict saved_models/iris_best_pipeline --input tail.csv
+sepal_length,sepal_width,petal_length,petal_width,predicted_species
+3.4,1.5,0.2,,setosa
+2.8,4.5,1.4,,virginica
+3.1,5.8,2.2,,virginica
+exit code: 0
+(every cell moved one column to the left, the first one is gone, and the second answer is wrong)
+
+AFTER
+$ python main.py --predict saved_models/iris_best_pipeline --input tail.csv
+The prediction could not run. The rows of tail.csv have more cells than its header line. Remove the extra comma at the end of the rows, or give every column a name.
+exit code: 2
+
+The same rows without the extra comma, after:
+$ python main.py --predict saved_models/iris_best_pipeline --input clean.csv
+sepal_length,sepal_width,petal_length,petal_width,predicted_species
+5.0,3.4,1.5,0.2,setosa
+6.1,2.8,4.5,1.4,versicolor
+6.9,3.1,5.8,2.2,virginica
+exit code: 0
+
+2. A search on such a table (iris_tail.csv is the iris sample with a comma at the end of each row)
+BEFORE
+$ python main.py --autopilot iris_tail.csv --label petal_width --max-candidates 2 | grep -E "Inferred|Task|Untouched"
+[INFO] Inferred task type: multiclass_classification (n_samples=150, n_unique=3)
+Task: classification (guessed from the target column; set it with --task)
+Untouched test: 0.9666 (30 rows)
+exit code of the search: 0
+(petal_width holds numbers, but the search learned to name the three species)
+
+AFTER
+$ python main.py --autopilot iris_tail.csv --label petal_width --max-candidates 2
+The search could not run. The rows of iris_tail.csv have more cells than its header line. Remove the extra comma at the end of the rows, or give every column a name.
+exit code: 2
+
+3. A download from Kaggle that breaks off (made up errors, no network, called from Python)
+BEFORE: the error left utils/kaggle_source.resolve as it was, and the command ended in a traceback
+TimeoutError: The read operation timed out
+ConnectionResetError: [Errno 54] Connection reset by peer
+IncompleteRead: IncompleteRead(4 bytes read, 4 more expected)
+AFTER: one line, which main.py prints before it exits with code 2
+ValueError: Kaggle dataset owner/table could not be loaded: The read operation timed out
+ValueError: Kaggle dataset owner/table could not be loaded: [Errno 54] Connection reset by peer
+ValueError: Kaggle dataset owner/table could not be loaded: IncompleteRead(4 bytes read, 4 more expected)
+
+4. Still open: a downloaded file that cannot be unpacked to the end (a made up damaged zip, two calls in a row)
+run 1: ValueError: Kaggle dataset owner/table could not be loaded: Bad CRC-32 for file 't.csv'
+run 2: used t.csv with 0 of 5001 lines
+(the incomplete file stays in the folder, and the next run takes it from there)
+
+5. A zip whose packed data is damaged (made up zips, no network)
+(before: 59c12ee, after: 78b3d8a. main.py runs with the download replaced by a zip of the iris sample
+ in which 40 bytes were changed)
+
+BEFORE: a traceback, and its last line was
+$ python main.py --autopilot kaggle:owner/table --label species
+zlib.error: Error -3 while decompressing data: invalid distance too far back
+exit code: 1
+
+AFTER
+$ python main.py --autopilot kaggle:owner/table --label species
+The search could not run. Kaggle dataset owner/table could not be loaded: Error -3 while decompressing data: invalid distance too far back
+exit code: 2
+
+3000 such zips with one changed bit each, given to utils/kaggle_source.resolve:
+before: 2347 one line reasons, 456 tracebacks (zlib.error), 197 loaded
+after:  2803 one line reasons, no traceback, 197 loaded
+Part 4 is still open: the incomplete file stays in the folder here too.

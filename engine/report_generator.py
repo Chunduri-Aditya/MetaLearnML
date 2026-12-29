@@ -42,6 +42,7 @@ def generate_report(
     dataset_meta: dict,
     time_taken: float,
     output_dir: str = "experiments/reports",
+    run: dict[str, Any] | None = None,
 ) -> dict[str, str]:
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
@@ -55,6 +56,7 @@ def generate_report(
         dataset_meta,
         time_taken,
         generated_at=generated_at,
+        run=run,
     )
     paths = {
         "markdown": output / f"{base_name}.md",
@@ -76,7 +78,9 @@ def generate_json_report(
     time_taken: float,
     *,
     generated_at: datetime | None = None,
+    run: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    """Build the report. ``run`` says how the search went, see ``engine.orchestrator``."""
     generated_at = generated_at or datetime.now(UTC)
     return _native(
         {
@@ -84,7 +88,9 @@ def generate_json_report(
             "generated_at": generated_at.isoformat(),
             "dataset_name": dataset_name,
             "task_type": task_type,
-            "dataset_meta": dataset_meta,
+            "dataset_meta": {
+                key: value for key, value in dataset_meta.items() if key != "label_encoder"
+            },
             "selection": {
                 "candidate_id": best_info.get("candidate_id"),
                 "model_identity": best_info.get("model_name"),
@@ -98,6 +104,7 @@ def generate_json_report(
                 "generalization_gap": best_info.get("generalization_gap"),
             },
             "bundle_path": best_info.get("bundle_path"),
+            "run": run,
             "candidate_results": all_results,
             "performance": {
                 "time_taken_seconds": time_taken,
@@ -110,12 +117,38 @@ def generate_json_report(
     )
 
 
+def _run_lines(run: dict[str, Any]) -> list[str]:
+    reason = run["learned_order_reason"]
+    if run["learned_order_used"]:
+        learned = "used, from earlier runs" + (f". {reason}" if reason else "")
+    else:
+        learned = f"not used ({reason or 'switched off'})"
+    lines = [
+        "## The run",
+        "",
+        f"- Target column: {run['target_name']}",
+        f"- Test rows: {run['test_rows']}",
+        f"- Candidates tried: {run['candidates_tried']} of {run['candidates_total']}",
+        f"- Learned order: {learned}",
+    ]
+    if run["target_metric"] is not None:
+        reached = "reached" if run["target_reached"] else "not reached"
+        lines.append(f"- Target score {run['target_metric']}: {reached}")
+    # A reason can hold line breaks, and a list item is one line.
+    lines += [f"- Failures: {' '.join(reason.split())}" for reason in run["failure_reasons"]]
+    if run["predict_command"]:
+        lines.append(f"- Predict new rows: `{run['predict_command']}`")
+    return [*lines, ""]
+
+
 def generate_markdown_report(payload: dict[str, Any], *legacy_args: Any) -> str:
     if legacy_args:
         raise TypeError("generate_markdown_report now accepts a schema-v2 report payload")
     meta = payload["dataset_meta"]
     selection = payload["selection"]
     final = payload["final_test"]
+    run = payload.get("run") or {}
+    naive = run.get("naive_score")
     lines = [
         f"# AutoML Experiment Report: {payload['dataset_name']}",
         "",
@@ -136,8 +169,10 @@ def generate_markdown_report(payload: dict[str, Any], *legacy_args: Any) -> str:
         f"- Selection CV mean: {selection.get('selection_cv_mean')}",
         f"- Selection CV std: {selection.get('selection_cv_std')}",
         f"- Untouched test score: {final.get('test_score')}",
+        *([] if naive is None else [f"- Always guessing the same answer: {naive}"]),
         f"- Direction-adjusted generalization gap: {final.get('generalization_gap')}",
         "",
+        *(_run_lines(run) if run else []),
         "## Candidate results",
         "",
         "| Model | Preprocessing | CV mean | CV std | Status |",

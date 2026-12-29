@@ -1,0 +1,100 @@
+(the demo again, after the changes of evidence/06-*.txt; the computer was busy with other work, so the times are long)
+$ make demo
+.venv/bin/python scripts/demo.py
+MetaLearnML demo: which recipe should be tried first on a new table?
+Stored history: 7113 results on 15 tables:
+  abalone, adult, bioresponse, colleges, credit-g, dresses-sales, elevators, eucalyptus, house-prices-nominal, iris, micro-mass, phoneme, quake, sensory, wine-quality
+None of the tables below is in that history.
+The first three tables take less than a minute together, the last one a few minutes.
+[INFO] Meta-model trained on 3360 validated experiments
+[INFO] Meta-model saved to [temp folder]/metalearnml_demo_q63keub6/ranker_classification.pkl
+[INFO] Meta-model trained on 3753 validated experiments
+[INFO] Meta-model saved to [temp folder]/metalearnml_demo_q63keub6/ranker_regression.pkl
+
+--- New table: breast_cancer (569 rows, 30 columns) ---
+Question: is a tumour benign or malignant
+Recipes tested: 14 in 52 s, 0 failed
+First five of the learned order (score is f1_macro, higher is better):
+  1. rf + knn_standard            0.9526
+  2. rf + median_standard         0.9528
+  3. logreg + knn_standard        0.9717  <- best of all
+  4. gb + knn_standard            0.9362
+  5. gb + median_standard         0.9362
+  Worst of all recipes: 0.9046
+Tries to reach good enough:  learned order  3, random order 3.0 on average
+Tries to reach the best:     learned order  3, random order 5.0 on average
+Winner: logreg + knn_standard
+Score on 114 rows kept aside: 0.9619
+Saved pipeline, loaded again, on 3 of those rows:
+  predicted malignant, true value malignant
+  predicted malignant, true value malignant
+  predicted malignant, true value malignant
+
+--- New table: wine (178 rows, 13 columns) ---
+Question: which of three growers made a wine
+Recipes tested: 14 in 28 s, 0 failed
+First five of the learned order (score is f1_macro, higher is better):
+  1. rf + knn_standard            0.9791
+  2. rf + median_standard         0.9791
+  3. logreg + knn_standard        0.9721
+  4. gb + knn_standard            0.9258
+  5. gb + median_standard         0.9258
+  Worst of all recipes: 0.7742
+Tries to reach good enough:  learned order  9, random order 5.0 on average
+Tries to reach the best:     learned order  9, random order 5.0 on average
+Winner: svm_clf + knn_standard
+Score on 36 rows kept aside: 0.9710
+Saved pipeline, loaded again, on 3 of those rows:
+  predicted class_0, true value class_0
+  predicted class_0, true value class_0
+  predicted class_0, true value class_0
+
+--- New table: diabetes (442 rows, 10 columns) ---
+Question: how far the illness has moved after a year
+Recipes tested: 18 in 34 s, 0 failed
+First five of the learned order (score is r2, higher is better):
+  1. gb_reg + median_standard     0.3353
+  2. gb_reg + knn_standard        0.3380
+  3. rf_reg + median_standard     0.3817
+  4. rf_reg + knn_standard        0.3814
+  5. svm_reg + knn_standard       0.1072
+  Worst of all recipes: -3.9137
+Tries to reach good enough:  learned order  1, random order 1.7 on average
+Tries to reach the best:     learned order  7, random order 6.3 on average
+Winner: ridge + median_standard
+Score on 89 rows kept aside: 0.4541
+Saved pipeline, loaded again, on 3 of those rows:
+  predicted 210, true value 151.0
+  predicted 207, true value 310.0
+  predicted 106, true value 69.0
+
+--- New table: digits (1797 rows, 64 columns) ---
+Question: which digit was written by hand
+Recipes tested: 42 in 1066 s, 0 failed
+First five of the learned order (score is f1_macro, higher is better):
+  1. rf + knn_minmax              0.9743
+  2. rf + knn_standard            0.9728
+  3. rf + median_minmax           0.9735
+  4. rf + knn_robust              0.9708
+  5. rf + median_standard         0.9726
+  Worst of all recipes: 0.8544
+Tries to reach good enough:  learned order 22, random order 8.6 on average
+Tries to reach the best:     learned order 22, random order 14.3 on average
+Winner: svm_clf + knn_minmax
+Score on 360 rows kept aside: 0.9916
+Saved pipeline, loaded again, on 3 of those rows:
+  predicted 4, true value 4
+  predicted 6, true value 6
+  predicted 0, true value 0
+
+--- Summary: tries needed, learned order against random order (average) ---
+table                 good enough          the best
+breast_cancer             3 / 3.0           3 / 5.0
+wine                      9 / 5.0           9 / 5.0
+diabetes                  1 / 1.7           7 / 6.3
+digits                   22 / 8.6         22 / 14.3
+The learned order found the best recipe sooner on 1 of 4 tables.
+The larger test on 15 tables found no reliable saving either:
+benchmarks/reports/benchmark.md
+Pipelines saved in [temp folder]/metalearnml_demo_q63keub6
+exit code: 0

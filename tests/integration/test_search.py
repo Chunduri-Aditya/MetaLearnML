@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from engine.bundle import load_pipeline_bundle, save_pipeline_bundle
+from engine.bundle import load_pipeline_bundle, predict_table, save_pipeline_bundle
 from engine.candidate_evaluator import evaluate_candidate, fit_and_evaluate_final
 from engine.candidates import CandidateSpec, ResultStatus, TrainingConfig
 from engine.evaluator import get_metric_spec
@@ -108,6 +108,15 @@ def test_bundle_loader_refuses_model_file_that_carries_code(network_bundle, host
             load_pipeline_bundle(path)
         finally:
             assert not marker.exists(), "code stored in the model file ran during loading"
+
+
+def test_predict_table_gives_a_reason_for_a_damaged_network(network_bundle, tmp_path):
+    path, test_rows = network_bundle
+    test_rows.to_csv(tmp_path / "rows.csv", index=False)
+    weights = (path / "model_state.pt").read_bytes()
+    (path / "model_state.pt").write_bytes(weights[: len(weights) // 2])
+    with pytest.raises(ValueError, match="network_bundle cannot be read"):
+        predict_table(path, tmp_path / "rows.csv")
 
 
 def test_failed_candidate_is_structured(numeric_regression):

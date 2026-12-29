@@ -1,0 +1,39 @@
+$ .venv/bin/python scripts/baseline_replay.py
+Added after the benchmark, exploratory, not the pre-set criterion.
+Average order: the recipes in the order of their average result on the other datasets.
+It uses the stored rows only. No model is trained and no recipe is run.
+
+Tests until a recipe is good enough (regret at most 0.05), median of 3 seeds
+(a) counted at the test budgets of the benchmark, (b) counted exactly
+                           (a)                                     (b)
+dataset                average    meta  proxy_meta  random     average  random
+abalone                      1       1           1       3           1     1.4
+adult                        3       5           5       3           3     3.2
+bioresponse                  1       5           3       5           1     9.7
+colleges                     1       1           1       1           1     1.0
+credit-g                     3       7           7       5           3     7.2
+dresses-sales               10      10          14      14           9    14.5
+elevators                    1       1           1       1           1     1.2
+eucalyptus                   3       1           1       3           3     5.8
+house-prices-nominal         1       1           1       1           1     1.4
+iris                         1       1           1       1           1     1.7
+micro-mass                  28      28          14      28          28    14.5
+phoneme                      1       3           3       5           1     5.8
+quake                        1       1           1       1           1     1.3
+sensory                      1       1           1       1           1     1.5
+wine-quality                 1       3           3       9           1     7.4
+
+datasets where it needs              fewer  same  more median saving   95% interval
+(a) at the test budgets, against random order
+  average order                          6     9     0          0.0%   0.0% to 66.7%
+  learned order (meta)                   5     8     2          0.0%   0.0% to 40.0%
+  default order (proxy_meta)             6     7     2          0.0%   0.0% to 50.0%
+(b) exact, against random order (no exact places are stored for the learned orders)
+  average order                         14     0     1         32.4%   13.5% to 58.6%
+  The place of a random order is an average, so a saving can be less than one whole test.
+(a) average order against the learned ones
+  against meta                           5     9     1          0.0%   0.0% to 57.1%
+  against proxy_meta                     6     7     2          0.0%   0.0% to 57.1%
+
+Self check: OK, the line of proxy_meta matches benchmarks/results/aggregate_summary.json
+exit code: 0

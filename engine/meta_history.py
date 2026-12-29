@@ -272,16 +272,57 @@ def load_history(path: str | Path, **validation_kwargs: Any) -> HistoryValidatio
     if not path.exists():
         empty = pd.DataFrame(columns=REQUIRED_HISTORY_COLUMNS)
         return validate_history_dataframe(empty, **validation_kwargs)
-    return validate_history_dataframe(pd.read_csv(path), **validation_kwargs)
+    try:
+        history = pd.read_csv(path)
+    except (pd.errors.EmptyDataError, pd.errors.ParserError, UnicodeDecodeError) as exc:
+        raise MetaHistoryValidationError(
+            f"The history file {path} cannot be read as a CSV ({exc}). "
+            "Move it away and the next run starts a new one."
+        ) from exc
+    return validate_history_dataframe(history, **validation_kwargs)
+
+
+def _relabel_older_rows(
+    existing: pd.DataFrame, new_rows: pd.DataFrame, previous_checksum: str
+) -> pd.DataFrame:
+    """Give rows of the same table that an older version wrote the checksum of the new rows.
+
+    The older checksum named the file and not the target. The shape of the table tells most
+    targets of one file apart, so only rows that match a new row in it are changed.
+    """
+    same = [
+        "n_samples",
+        "n_features",
+        "n_numeric",
+        "n_categorical",
+        "n_classes",
+        "candidate_id",
+        "metric_name",
+        "outer_split_seed",
+    ]
+    new_keys = pd.MultiIndex.from_frame(new_rows[same])
+    older = (existing["dataset_checksum"] == previous_checksum) & pd.MultiIndex.from_frame(
+        existing[same]
+    ).isin(new_keys)
+    checksum = existing["dataset_checksum"].mask(older, new_rows["dataset_checksum"].iloc[0])
+    return existing.assign(dataset_checksum=checksum)
 
 
 def append_history_records(
     path: str | Path,
     records: Iterable[MetaHistoryRecord],
+    *,
+    previous_checksum: str | None = None,
 ) -> HistoryValidationSummary:
+    """Add the records of one run to the history file.
+
+    ``previous_checksum`` is the checksum that an older version gave to the table of this run.
+    """
     path = Path(path)
     existing = load_history(path).dataframe
     new_rows = pd.DataFrame([record.to_dict() for record in records])
+    if previous_checksum is not None and not (existing.empty or new_rows.empty):
+        existing = _relabel_older_rows(existing, new_rows, previous_checksum)
     if existing.empty:
         combined = new_rows.copy()
     elif new_rows.empty:

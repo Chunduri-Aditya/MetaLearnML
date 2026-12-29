@@ -10,8 +10,22 @@ from engine.report_generator import (
     generate_text_report,
 )
 
+RUN = {
+    "target_name": "species",
+    "test_rows": 20,
+    "candidates_tried": 9,
+    "candidates_total": 14,
+    "naive_score": 0.1667,
+    "learned_order_used": False,
+    "learned_order_reason": "no notes from earlier runs yet",
+    "target_metric": 0.7,
+    "target_reached": True,
+    "failure_reasons": ["3 folds: Input\ncontains infinity"],
+    "predict_command": "python main.py --predict saved_models/x --input new_rows.csv",
+}
 
-def _payload():
+
+def _payload(run=None):
     return generate_json_report(
         "fixture",
         "classification",
@@ -37,7 +51,42 @@ def _payload():
         {"n_samples": 80, "n_features": 4, "missing_value_fraction": 0.1},
         1.2,
         generated_at=datetime(2026, 1, 1, tzinfo=UTC),
+        run=run,
     )
+
+
+def test_the_report_explains_the_run():
+    payload = _payload(RUN)
+    assert payload["run"] == RUN
+    markdown = generate_markdown_report(payload)
+    for line in (
+        "- Untouched test score: 0.75\n- Always guessing the same answer: 0.1667\n",
+        "- Target column: species\n",
+        "- Test rows: 20\n",
+        "- Candidates tried: 9 of 14\n",
+        "- Learned order: not used (no notes from earlier runs yet)\n",
+        "- Target score 0.7: reached\n",
+        "- Failures: 3 folds: Input contains infinity\n",
+        "- Predict new rows: `python main.py --predict saved_models/x --input new_rows.csv`\n",
+    ):
+        assert line in markdown
+
+
+def test_the_report_leaves_out_what_the_run_did_not_have():
+    quiet = {**RUN, "target_metric": None, "failure_reasons": [], "learned_order_used": True}
+    quiet |= {"learned_order_reason": None, "naive_score": None, "predict_command": None}
+    markdown = generate_markdown_report(_payload(quiet))
+    assert "- Learned order: used, from earlier runs\n" in markdown
+    for absent in ("Always guessing", "Target score", "Failures", "Predict new rows"):
+        assert absent not in markdown
+    assert "Target column" not in generate_markdown_report(_payload())
+
+
+def test_the_report_leaves_the_label_encoder_out():
+    payload = generate_json_report(
+        "fixture", "classification", {}, [], {"n_samples": 80, "label_encoder": object()}, 1.0
+    )
+    assert payload["dataset_meta"] == {"n_samples": 80}
 
 
 def test_reports_distinguish_cv_and_untouched_test(tmp_path):

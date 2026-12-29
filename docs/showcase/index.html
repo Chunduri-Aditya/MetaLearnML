@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MetaLearnML: which recipe should be tried first?</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff; --panel: #f5f5f3; --text: #191919; --soft: #5c5c5c;
+    --line: #dededb; --accent: #1f6fce; --base: #8a8984; --learned: #1f6fce; --average: #c2570c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #191919; --panel: #232322; --text: #efefef; --soft: #a8a8a5;
+      --line: #3a3a38; --accent: #5aa2f2; --base: #8a8984; --learned: #338ced; --average: #e76624;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 1.0625rem/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 3.5rem 1.25rem 5rem; }
+  h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 .5rem; }
+  h2 { font-size: 1.4rem; line-height: 1.3; margin: 3.5rem 0 .75rem; }
+  h3 { font-size: 1.08rem; margin: 2.25rem 0 .5rem; }
+  p, ul, ol { margin: 0 0 1rem; }
+  li { margin-bottom: .5rem; }
+  .lead { font-size: 1.2rem; color: var(--soft); }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { font-size: .92em; }
+  pre {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 1rem; overflow-x: auto; font-size: .8rem; line-height: 1.55; margin: 0 0 .5rem;
+  }
+  pre.cmd { border-left: 4px solid var(--accent); font-size: .92rem; }
+  .source { font-size: .88rem; color: var(--soft); }
+  .chart { margin: 1.5rem 0; }
+  .chart-title { font-weight: 600; margin: 0 0 .25rem; }
+  .legend { font-size: .9rem; color: var(--soft); margin: 0 0 1rem; }
+  .key { display: inline-block; width: .75rem; height: .75rem; border-radius: 3px; margin-right: .35rem; }
+  .key + span { margin-right: 1.1rem; }
+  .learned { background: var(--learned); }
+  .random { background: var(--base); }
+  .average { background: var(--average); }
+  .none { margin: 2px 0 0 .4rem; font-size: .85rem; color: var(--soft); }
+  .row { display: grid; grid-template-columns: 7.5rem 1fr; gap: .75rem; align-items: center; margin-bottom: 1rem; }
+  .bars { border-left: 1px solid var(--line); padding-right: 2.5rem; }
+  .bar { position: relative; height: 14px; border-radius: 0 4px 4px 0; }
+  .bar + .bar { margin-top: 2px; }
+  .bar span { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); padding-left: .4rem; font-size: .85rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>MetaLearnML</h1>
+<p class="lead">A tool that finds a good way to predict one column of a table, and tests whether results
+from past tables can tell it what to try first.</p>
+<p>One command, one table, and the name of the column to predict. Here it learns to name the species of a flower
+from four measurements:</p>
+<pre class="cmd">python main.py --autopilot examples/data/iris.csv --label species</pre>
+<pre>Best model: svm_clf, preprocessing: median_standard
+Untouched test: 0.9666 (30 rows)
+Always guessing the same answer: 0.1667</pre>
+<p class="source">Three lines of the recorded output in
+<a href="evidence/02-iris-command.txt">evidence/02-iris-command.txt</a>.</p>
+<p>The winner scores 0.97 out of 1 on 30 flowers it had never seen. Always guessing the same species scores 0.17. And do
+past tables tell it what to try first? So far not reliably. This page shows how that was measured.</p>
+
+<h2>The problem</h2>
+<p>Think of an analyst who gets a new table every week. One week it is customers, the next week it is
+machine readings. Each time somebody asks her: can you predict this column from the others?</p>
+<p>There are many ways to do that, and no single one is best for every table. So she tries dozens of
+<strong>recipes</strong>. A recipe is one way to clean the numbers plus one prediction method. Every
+test takes time.</p>
+<p>She has done this on many tables before. It would help if those old results told her where to
+start.</p>
+
+<h2>What it does</h2>
+<p>You give it a table and the name of the column to predict. It then does this:</p>
+<ol>
+  <li>It puts a fifth of the rows aside. The search never sees them.</li>
+  <li>It looks up its notes: which recipes did well on past tables that look like this one? From the
+  notes it builds an order in which to try the recipes. This is the <strong>learned order</strong>.
+  Learning from earlier learning is called meta-learning, which gives the project its name.</li>
+  <li>It tests the recipes on the remaining rows. Each recipe learns from four parts of the rows and
+  is scored on the fifth, five times over. This is called cross validation.</li>
+  <li>It scores the winner once on the rows it put aside. This shows how the winner does on rows it has
+  never met.</li>
+  <li>It saves the winner, so that you can use it on new rows.</li>
+</ol>
+
+<h2>See it work</h2>
+<p>The demo brings its own notes: 7113 stored measurements on 15 public tables. It then meets four tables that are not
+in those notes. To check the learned order against the truth, it tests every recipe.</p>
+<pre class="cmd">make demo</pre>
+<p>Below is what it printed for the first table. The question there is whether a breast tumour is benign or
+malignant, judged from 30 measurements.</p>
+<p>How to read it: <code>rf</code>, <code>logreg</code> and <code>gb</code> are prediction methods (random
+forest, logistic regression and gradient boosting). The part after the plus sign is the cleaning step. The score
+<code>f1_macro</code> goes from 0 to 1 and counts every answer group equally. “Good enough” means at most 5% of
+the way down from the best recipe to the worst. The <strong>average order</strong> is a simple opponent for the learned
+one: it tries first what did best on average on the 15 stored tables, without any learning.</p>
+<pre>--- New table: breast_cancer (569 rows, 30 columns) ---
+Question: is a tumour benign or malignant
+Testing every recipe on it now ...
+Recipes tested: 14 in 6 s, 0 failed
+First five of the learned order (score is f1_macro, higher is better):
+  1. rf + knn_standard            0.9526
+  2. rf + median_standard         0.9528
+  3. logreg + knn_standard        0.9717  &lt;- best of all
+  4. gb + knn_standard            0.9362
+  5. gb + median_standard         0.9362
+  Worst of all recipes: 0.9046
+Tries to reach good enough:  learned order  3, random order 3.0 on average
+Tries to reach the best:     learned order  3, random order 5.0 on average
+Average order, 7 of 14 recipes have stored results: good enough 3, the best 6
+Winner: logreg + knn_standard
+Score on 114 rows kept aside: 0.9619
+Saved pipeline, loaded again, on 3 of those rows:
+  predicted malignant, true value malignant
+  predicted malignant, true value malignant
+  predicted malignant, true value malignant</pre>
+<p class="source">Cut from the recorded run in <a href="evidence/08-demo.txt">evidence/08-demo.txt</a>.</p>
+<p>At the end the demo checks its own claims, and it stops with an error when one of them is wrong:</p>
+<pre>  [ok] Each saved pipeline was loaded again and answered for 3 rows kept aside
+  [ok] None of the new tables is in the stored history
+  [ok] No network connection was made
+DEMO OK</pre>
+
+<h3>Did the learned order save tests?</h3>
+<p>On one table of four. On the other three, a random order would have found the best recipe sooner on
+average.</p>
+<div class="chart" role="group" aria-label="Number of tests until the best recipe was found, for four tables and three orders">
+  <p class="chart-title">Number of tests until the best recipe was found</p>
+  <p class="legend">The length of a bar is the number of tests. Shorter is better.</p>
+  <p class="legend"><i class="key learned"></i><span>learned order</span><i class="key random"></i><span>random order, on average</span><i class="key average"></i><span>average order</span></p>
+  <div class="row"><div>Breast tumours</div><div class="bars">
+    <div class="bar learned" style="width:13.6%" title="Breast tumours, learned order: 3 tests"><span>3</span></div>
+    <div class="bar random" style="width:22.7%" title="Breast tumours, random order: 5.0 tests on average"><span>5.0</span></div>
+    <div class="bar average" style="width:27.3%" title="Breast tumours, average order: 6 tests"><span>6</span></div>
+  </div></div>
+  <div class="row"><div>Wine</div><div class="bars">
+    <div class="bar learned" style="width:40.9%" title="Wine, learned order: 9 tests"><span>9</span></div>
+    <div class="bar random" style="width:22.7%" title="Wine, random order: 5.0 tests on average"><span>5.0</span></div>
+    <div class="bar average" style="width:13.6%" title="Wine, average order: 3 tests"><span>3</span></div>
+  </div></div>
+  <div class="row"><div>Diabetes</div><div class="bars">
+    <div class="bar learned" style="width:31.8%" title="Diabetes, learned order: 7 tests"><span>7</span></div>
+    <div class="bar random" style="width:28.6%" title="Diabetes, random order: 6.3 tests on average"><span>6.3</span></div>
+    <div class="bar average" style="width:13.6%" title="Diabetes, average order: 3 tests"><span>3</span></div>
+  </div></div>
+  <div class="row"><div>Digits</div><div class="bars">
+    <div class="bar learned" style="width:100.0%" title="Digits, learned order: 22 tests"><span>22</span></div>
+    <div class="bar random" style="width:65.0%" title="Digits, random order: 14.3 tests on average"><span>14.3</span></div>
+    <p class="none">average order: left out, see below</p>
+  </div></div>
+</div>
+<p class="source">Numbers from the summary at the end of <a href="evidence/08-demo.txt">evidence/08-demo.txt</a>. The
+first number of each pair is the learned order, the second a random one. In the last column the pair is good enough / the
+best, for the average order.</p>
+<pre>table                 good enough          the best     average order
+breast_cancer             3 / 3.0           3 / 5.0             3 / 6
+wine                      9 / 5.0           9 / 5.0             3 / 3
+diabetes                  1 / 1.7           7 / 6.3             1 / 3
+digits                   22 / 8.6         22 / 14.3          left out
+The learned order found the best recipe sooner on 1 of 4 tables.</pre>
+<p>On wine and digits the winner used a method called a support vector machine. The learned order had placed
+it in the second half of the list.</p>
+<p>The average order did better than the learned one on wine and diabetes, and worse on the breast tumours. It has a
+handicap: only half of the recipes for these three tables have stored results, and the others go last. For the digits
+it is only a third, so the demo leaves the average order out there.</p>
+
+<h3>The larger test</h3>
+<p>Four tables are few. The project also ran a larger test on 15 public tables, each time with the notes on
+that table removed. Its stored results were checked again for this page. The number for the standard order counts the
+tests up to the first good enough recipe, not up to the very best one. Compared with a random order, the
+tool’s standard order needed fewer tests on 6 tables, the same number on 7 and more on 2. The typical
+(median) saving was 0.0%, and the uncertainty range goes from 0.0% to 50.0%. So the project does not claim that it
+saves tests.</p>
+<p>The notes are not useless, though. The learned order does resemble the true order. On a scale where 0 means no
+relation and 1 means a perfect match, it reached 0.57, and a random order 0.02.</p>
+<p class="source">Numbers from <a href="evidence/03-benchmark-report-check.txt">evidence/03-benchmark-report-check.txt</a>.
+The standard order mixes the notes with a quick trial of the cleaning steps. The demo uses the notes alone.</p>
+
+<h3>Does the learning add anything?</h3>
+<p>This question was asked after the larger test, so take the answer as a hint and not as a proof. The stored results
+allow a fair comparison with the average order from above. No recipe had to be run again.</p>
+<pre class="cmd">python scripts/baseline_replay.py</pre>
+<pre>datasets where it needs              fewer  same  more median saving   95% interval
+(a) at the test budgets, against random order
+  average order                          6     9     0          0.0%   0.0% to 66.7%
+  learned order (meta)                   5     8     2          0.0%   0.0% to 40.0%
+  default order (proxy_meta)             6     7     2          0.0%   0.0% to 50.0%</pre>
+<p class="source">Cut from <a href="evidence/07-baseline.txt">evidence/07-baseline.txt</a>. “Test budgets” are the fixed
+numbers of tests at which the larger test looked at the result, such as 1, 3, 5 and 10.</p>
+<p>Overall the plain average did no worse than the learned order: it needed fewer tests on 5 tables, the same number on 9 and
+more on 1. So the learning has not shown a gain over a simple average. On six of the 15 tables a random
+order meets a good enough recipe at the first test already, and no order can save anything there.</p>
+
+<h3>The everyday command</h3>
+<p>This is how you use it on a table of your own. Here it runs on a small sample of 150 iris flowers that comes with
+the project. The column to predict is the species.</p>
+<pre class="cmd">python main.py --autopilot examples/data/iris.csv --label species</pre>
+<pre>Task: classification (guessed from the target column; set it with --task)
+Best model: svm_clf, preprocessing: median_standard
+Tried: 14 of 14 candidates
+Cross validation: 0.9666 f1_macro
+Untouched test: 0.9666 (30 rows)
+Always guessing the same answer: 0.1667
+Learned order: not used (no notes from earlier runs yet)
+Saved pipeline: saved_models/iris_best_pipeline
+Report: experiments/reports/iris_20261227_102142.md
+Predict new rows: python main.py --predict saved_models/iris_best_pipeline --input new_rows.csv</pre>
+<p class="source">The end of the output in <a href="evidence/02-iris-command.txt">evidence/02-iris-command.txt</a>.</p>
+<p>The last line is the next command. It uses the saved winner on new rows. Here they are three made up flowers
+whose species is not known:</p>
+<pre class="cmd">python main.py --predict saved_models/iris_best_pipeline --input new_rows.csv</pre>
+<pre>id,sepal_length,sepal_width,petal_length,petal_width,predicted_species
+101,5.0,3.4,1.5,0.2,setosa
+102,6.1,2.8,4.5,1.4,versicolor
+103,6.9,3.1,5.8,2.2,virginica</pre>
+<p class="source">From <a href="evidence/06-predict.txt">evidence/06-predict.txt</a>. The last column is the prediction. The file also
+shows what happens with an empty cell, a missing column and a damaged saved winner.</p>
+<p>The first line of the result says whether the tool picks a group or estimates a number. It guesses this from the
+column. For whole numbers such as ages the guess can be wrong. Then the tool says what to do:</p>
+<pre>The search could not run. Every classification class needs at least two rows for a stratified
+test split. If 'age' is a number to estimate, use --task regression.</pre>
+<p class="source">From <a href="evidence/06-own-tables.txt">evidence/06-own-tables.txt</a>, with a line break added.</p>
+<p>Some columns only label the rows, such as a customer code or a date. The tool names them, and you can leave them
+out. It names a column of plain whole numbers only when the column name ends in <code>_id</code>
+(<a href="evidence/check3-tests.txt">evidence/check3-tests.txt</a>):</p>
+<pre>[WARN] The column 'customer_id' is different in nearly every row. To leave it out use --drop customer_id</pre>
+<p class="source">From <a href="evidence/09-leave-columns-out.txt">evidence/09-leave-columns-out.txt</a>.</p>
+<p>When it cannot work with a table, it says why on one line. Here the only column is the one to predict:</p>
+<pre>The search could not run. The table has no column besides the target 'species', so there is
+nothing to predict it from. Columns named id or index do not count.</pre>
+<p class="source">From <a href="evidence/05-fixes.txt">evidence/05-fixes.txt</a>, with a line break added.</p>
+<p>It also refuses a file whose rows have more cells than the header line, for example because of an extra comma at the
+end of each row. The cells would land in the wrong columns, and the answers could be wrong
+(<a href="evidence/11-broken-files.txt">evidence/11-broken-files.txt</a>).</p>
+
+<h2>How it helps you</h2>
+<ul>
+  <li><strong>You do not have to pick a method.</strong> One command tests up to 20 recipes in the same way and
+  names the winner. With <code>--exhaustive</code> it tests them all.</li>
+  <li><strong>You get a score you can trust more than one measured on the rows used to choose.</strong> It comes from
+  rows that played no part in the choice. Next to it stands the score of always guessing the same answer, so you see if
+  the winner learned anything.</li>
+  <li><strong>You can use the result.</strong> The winner is saved with its cleaning steps. Put new rows into a file with
+  the same columns and give it to <code>--predict</code>. You get the rows back with the missing column filled in, and
+  your own cells stay as they were: 007 stays 007, and an empty cell stays empty. The page in the browser does the same
+  with an upload. Use only saved winners that you made or trust, because
+  loading one can run code.</li>
+  <li><strong>You see an honest answer.</strong> The project asked if old results save work, measured it, and shows that
+  the answer so far is “not reliably”.</li>
+</ul>
+
+<h2>What it does not do yet</h2>
+<ul>
+  <li><strong>It does not save tests reliably.</strong> See the numbers above.</li>
+  <li><strong>The everyday command starts without notes.</strong> On a fresh copy it prints “Learned order: not used”.
+  It writes its own notes in the first run and can use them from the second run on. Only the demo reads the notes on the
+  15 tables.</li>
+  <li><strong>The learning has not beaten a simple average.</strong> See “Does the learning add anything?” above.</li>
+  <li><strong>It needs more notes.</strong> A script that should collect results from more public tables exists, but its list
+  of tables is still empty.</li>
+  <li><strong>It reads tables only.</strong> Numbers and categories work, also with gaps. Free text, images, sound and time
+  series do not.</li>
+  <li><strong>Large tables take time.</strong> In the demo the digits table, with 1797 rows and 64 columns, took
+  173 seconds for 42 recipes. On a computer that is busy with other work it takes longer: the slowest recorded run took
+  1066 seconds (<a href="evidence/01-demo-rerun.txt">evidence/01-demo-rerun.txt</a>).</li>
+  <li><strong>It does not say how sure it is.</strong> <code>--predict</code> gives the answer for each row and no
+  probability.</li>
+  <li><strong>It keeps one saved recipe per table.</strong> A later run on a file with the same name, columns and target
+  replaces the saved recipe. A file of the same name with other columns or another target gets a folder of its
+  own.</li>
+  <li><strong>It is not a medical tool.</strong> The tumour and diabetes tables are well known teaching examples.</li>
+</ul>
+
+<h2>What is left to do</h2>
+<p>The parts below are open because they need a decision by the owner, a normal computer or a long run. The tool
+works without them.</p>
+<h3>To decide</h3>
+<ul>
+  <li><strong>Notes from the start or not.</strong> The everyday command could begin with the notes on the 15 tables. It
+  would then use the learned order at once. But that order has not been shown to save tests.</li>
+  <li><strong>The average order as the standard or not.</strong> The tool could start with what did best on average when it
+  has too few notes, or always. The hint above speaks for it, but it was found after the test and not planned
+  before it. A fresh test should confirm it first.</li>
+  <li><strong>Damaged downloads.</strong> When a table from Kaggle cannot be unpacked to the end, the tool says so on one line and stops. But the
+  incomplete file stays in the folder <code>data/kaggle</code>, and the next run uses it
+  (<a href="evidence/11-broken-files.txt">evidence/11-broken-files.txt</a>). Until this is fixed, remove that table’s folder
+  by hand before you try again.</li>
+  <li><strong>Old files.</strong> Some scripts from the first version are no longer used. The owner decides which of them
+  can go.</li>
+</ul>
+<h3>To check on a normal computer</h3>
+<p>The machine that made this page blocks some system features. There, 256 checks passed and one could not
+run, plus 3 slow ones that passed (<a href="evidence/04-tests.txt">evidence/04-tests.txt</a>).</p>
+<ul>
+  <li><strong>Testing recipes in parallel.</strong> <code>make test</code> runs the blocked check too and should end
+  without a failure.</li>
+  <li><strong>The page in the browser.</strong> <code>make ui</code> was tested only by automatic checks that do not open a
+  browser.</li>
+  <li><strong>Setting up from zero.</strong> <code>make setup</code> was not repeated for this version.</li>
+  <li><strong>This page.</strong> Its links and numbers were checked by a script. Nobody has looked at this version in a
+  browser yet, neither on a computer nor on a phone or in dark mode.</li>
+  <li><strong>The optional graph database.</strong> The tool can also write its results to a Neo4j database. The test for
+  that needs a running database.</li>
+</ul>
+<h3>Needs a long run</h3>
+<ul>
+  <li><strong>The larger test, again.</strong> The numbers for the 15 tables come from stored results. A new
+  measurement downloads the tables and repeats every test. Only that, best with more tables, can show if the notes
+  save work.</li>
+</ul>
+
+<h2>Try it</h2>
+<ol>
+  <li>Install Python 3.11, or the tool <a href="https://docs.astral.sh/uv/">uv</a>, which can fetch it for you.</li>
+  <li>Get the project and set it up. This downloads the libraries it needs.
+<pre>git clone https://github.com/Chunduri-Aditya/MetaLearnML.git
+cd MetaLearnML
+make setup
+source .venv/bin/activate</pre></li>
+  <li>Run the demo. It needs no key and no download. In the recorded run the first three tables took 14 seconds together,
+  and the last one 173 seconds. On a busy computer the last one took almost 18 minutes.
+<pre>make demo</pre></li>
+  <li>Run it on your own table. Put the name of the column to predict after <code>--label</code>.
+<pre>python main.py --autopilot my_table.csv --label my_column</pre></li>
+  <li>If the tool names columns that only label the rows, leave them out by adding <code>--drop</code> and the name.</li>
+  <li>Fill in that column for new rows. The last line of the search shows the command with the right folder.
+<pre>python main.py --predict saved_models/my_table_best_pipeline --input new_rows.csv --output predicted.csv</pre></li>
+  <li>If you prefer a page in the browser, start it and open <code>http://localhost:8501</code>.
+<pre>make ui</pre></li>
+</ol>
+<p class="source">More detail is in the <a href="../../README.md">README</a>. All recorded runs are in the folder
+<code>docs/showcase/evidence</code>.</p>
+
+</main>
+</body>
+</html>

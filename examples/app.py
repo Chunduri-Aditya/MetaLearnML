@@ -10,7 +10,6 @@ import re
 import sys
 import tempfile
 import threading
-from collections import Counter
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -20,6 +19,11 @@ import streamlit as st
 SAMPLE_CSV = Path(__file__).resolve().parent / "data" / "iris.csv"
 SAMPLE_CHOICE = "Bundled iris sample"
 UPLOAD_CHOICE = "Upload a CSV"
+TASK_CHOICES = {
+    "Guess from the target": None,
+    "Classification": "classification",
+    "Regression": "regression",
+}
 
 # `streamlit run` puts only this folder on the import path, and the engine lives one level up.
 REPO_ROOT = str(Path(__file__).resolve().parents[1])
@@ -288,8 +292,25 @@ def save_upload(name: str, data: bytes, folder: Path) -> Path:
     return path
 
 
-def run_search(csv_path: Path, target: str) -> dict[str, Any]:
+def predict_upload(bundle_path: str, name: str, data: bytes, folder: Path) -> pd.DataFrame:
+    """Return the rows of an uploaded CSV with the predictions of a saved pipeline.
+
+    ``folder`` holds the uploaded copy and is made when it is not there. Raises ``ValueError``
+    or ``FileNotFoundError`` when the rows or the pipeline cannot be used.
+    """
+    from engine.bundle import predict_table
+
+    folder.mkdir(parents=True, exist_ok=True)
+    return predict_table(bundle_path, save_upload(name, data, folder))
+
+
+def run_search(
+    csv_path: Path, target: str, task: str | None = None, dropped: tuple[str, ...] = ()
+) -> dict[str, Any]:
     """Run the v2 search on one CSV with the defaults of the command line.
+
+    ``task`` is "classification", "regression" or, for a guess from the target, None.
+    ``dropped`` names the columns that the search leaves out.
 
     Reports, history and the saved pipeline go under the current folder, as they do for
     ``python main.py --autopilot``. Raises ``ValueError`` when the engine refuses the table.
@@ -297,7 +318,15 @@ def run_search(csv_path: Path, target: str) -> dict[str, Any]:
     from engine.config import AutoMLConfig
     from engine.orchestrator import run_automl
 
-    return run_automl(AutoMLConfig(csv_path=str(csv_path), label_col=target, n_jobs=1))
+    return run_automl(
+        AutoMLConfig(
+            csv_path=str(csv_path),
+            label_col=target,
+            task_type=task,
+            drop_columns=dropped,
+            n_jobs=1,
+        )
+    )
 
 
 @st.cache_resource
@@ -306,26 +335,45 @@ def _search_lock() -> threading.Lock:
     return threading.Lock()
 
 
-def _failure_reasons(result: dict[str, Any]) -> str:
-    """Return the most frequent reasons the engine recorded for failed folds, one per line."""
-    reasons = Counter(
-        fold.failure_reason
-        for candidate in result["search_result"].candidate_results
-        for fold in candidate.fold_results
-        if fold.failure_reason
+def _session_folder() -> Path:
+    """Return the folder for the uploads of this session.
+
+    An uploaded CSV is removed again when the session ends. The saved pipeline is not, and it
+    can hold rows of the table.
+    """
+    if "upload_folder" not in st.session_state:
+        st.session_state["upload_folder"] = tempfile.TemporaryDirectory(prefix="metalearnml_")
+    return Path(st.session_state["upload_folder"].name)
+
+
+def _show_prediction(bundle_path: str) -> None:
+    st.subheader("Predict new rows")
+    # The key ties the upload to this pipeline, so another search starts without it.
+    uploaded = st.file_uploader(
+        "CSV file with the same columns, without the target", type="csv", key=f"new:{bundle_path}"
     )
-    return "\n".join(f"{count} folds: {reason}" for reason, count in reasons.most_common(3))
+    if uploaded is None:
+        return
+    # A folder of its own: the new rows can have the file name of the first table.
+    folder = _session_folder() / "new_rows"
+    try:
+        predicted = predict_upload(bundle_path, uploaded.name, uploaded.getvalue(), folder)
+    except (OSError, ValueError) as error:
+        st.error("These rows could not be predicted.")
+        st.text(str(error))
+        return
+    st.dataframe(predicted.head(), hide_index=True)
+    st.caption(
+        f"The first {min(len(predicted), 5)} of {len(predicted)} rows. The last column is new."
+    )
+    st.download_button(
+        "Download all rows as CSV", predicted.to_csv(index=False), "predicted.csv", "text/csv"
+    )
 
 
 def _show_result(result: dict[str, Any]) -> None:
     best = result["best_info"]
     table = ranked_candidates(result)
-    if table.empty:
-        st.error(
-            "The engine built no candidate pipeline for this table, so there is nothing to rank. "
-            "This happens, for example, when the table has no column besides the target."
-        )
-        return
     headings = {
         "rank": "Rank",
         "model_label": "Model",
@@ -350,7 +398,7 @@ def _show_result(result: dict[str, Any]) -> None:
     }
     if best is None:
         st.error("No candidate could be evaluated on this table.")
-        st.text(_failure_reasons(result))
+        st.text("\n".join(result["failure_reasons"]))
         st.dataframe(all_candidates, **table_settings)
         st.caption(f"Report: {result['report_paths']['markdown']}.")
         return
@@ -363,6 +411,10 @@ def _show_result(result: dict[str, Any]) -> None:
     cv.metric(
         f"Cross-validation score ({metric})",
         f"{best['selection_cv_mean']:.4f} ± {best['selection_cv_std']:.4f}",
+    )
+    st.caption(
+        f"Always guessing the same answer would score {result['naive_score']:.4f} on the same "
+        "test rows."
     )
 
     close, everyone = st.tabs(["Contenders", "All candidates"])
@@ -387,13 +439,17 @@ def _show_result(result: dict[str, Any]) -> None:
         st.dataframe(all_candidates, **table_settings)
     st.caption(
         f"Report: {result['report_paths']['markdown']}. Saved pipeline: {result['bundle_path']}. "
-        "A later run on a table of the same name replaces this pipeline, and the pipeline can "
-        "hold rows of the table."
+        "A later run on a table with the same name, columns and target replaces this pipeline, "
+        "and the pipeline can hold rows of the table."
     )
+    # Says when the run could not use the history of earlier runs or add to it.
+    if result["search_result"].meta_ranking_reason:
+        st.text(f"Learned order: {result['search_result'].meta_ranking_reason}")
+    _show_prediction(result["bundle_path"])
 
 
 def main() -> None:
-    from utils.datasets import load_csv_with_fallback
+    from utils.datasets import load_csv_with_fallback, row_labels
 
     st.set_page_config(page_title="MetaLearnML", layout="wide")
     st.title("MetaLearnML")
@@ -411,15 +467,7 @@ def main() -> None:
             if uploaded is None:
                 csv_path = None
             else:
-                if "upload_folder" not in st.session_state:
-                    # The uploaded CSV is removed again when the session ends. The saved
-                    # pipeline is not, and it can hold rows of the table.
-                    st.session_state["upload_folder"] = tempfile.TemporaryDirectory(
-                        prefix="metalearnml_"
-                    )
-                csv_path = save_upload(
-                    uploaded.name, uploaded.getvalue(), Path(st.session_state["upload_folder"].name)
-                )
+                csv_path = save_upload(uploaded.name, uploaded.getvalue(), _session_folder())
     if csv_path is None:
         st.info("Upload a CSV file in the sidebar to continue.")
         return
@@ -435,16 +483,31 @@ def main() -> None:
     columns = list(frame.columns)
     with st.sidebar:
         target = st.selectbox("Target column", columns, index=len(columns) - 1)
+        task = TASK_CHOICES[
+            st.selectbox(
+                "Task",
+                list(TASK_CHOICES),
+                help="Classification picks one of a few values. Regression estimates a number.",
+            )
+        ]
+        features = [column for column in columns if column != target]
+        dropped = tuple(st.multiselect("Columns to leave out", features))
+        labels = row_labels(frame[features].drop(columns=list(dropped)))
+        if labels:
+            st.caption(
+                "Different in nearly every row, like an id or a date. You can leave them out:"
+            )
+            st.text("\n".join(labels))
         pressed = st.button("Run search", type="primary")
 
     # The content is part of the key: a second upload can arrive under the same name.
-    chosen = (hashlib.sha256(csv_path.read_bytes()).hexdigest(), target)
+    chosen = (hashlib.sha256(csv_path.read_bytes()).hexdigest(), target, task, dropped)
     if pressed:
         st.session_state.pop("run", None)
         with st.spinner("Running the search. The bundled sample takes a few seconds."):
             try:
                 with _search_lock():
-                    st.session_state["run"] = (chosen, run_search(csv_path, target))
+                    st.session_state["run"] = (chosen, run_search(csv_path, target, task, dropped))
             except ValueError as error:
                 st.error("The search could not run.")
                 st.text(str(error))

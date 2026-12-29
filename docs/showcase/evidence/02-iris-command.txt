@@ -1,0 +1,52 @@
+$ python main.py --autopilot examples/data/iris.csv --label species
+(run in a fresh copy of the committed files, d417d0e, so without any earlier runs)
+
+============================================================
+MetaLearnML autopilot
+============================================================
+[INFO] Inferred task type: multiclass_classification (n_samples=150, n_unique=3)
+[INFO] Early stopping at epoch 12 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 17 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 12 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 12 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 11 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 10 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 9 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 10 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 10 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 14 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 11 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 6 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 15 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 6 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 18 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 11 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 13 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 11 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 6 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 6 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 13 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 12 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 8 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 8 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 10 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 11 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 14 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 10 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 12 (no improvement for 5 epochs)
+[INFO] Early stopping at epoch 9 (no improvement for 5 epochs)
+[INFO] Meta-model trained on 70 validated experiments
+[INFO] Meta-model saved to experiments/meta_model_classification_f1_macro.pkl
+
+============================================================
+Task: classification (guessed from the target column; set it with --task)
+Best model: svm_clf, preprocessing: median_standard
+Tried: 14 of 14 candidates
+Cross validation: 0.9666 f1_macro
+Untouched test: 0.9666 (30 rows)
+Always guessing the same answer: 0.1667
+Learned order: not used (no notes from earlier runs yet)
+Saved pipeline: saved_models/iris_best_pipeline
+Report: experiments/reports/iris_20261227_102142.md
+Predict new rows: python main.py --predict saved_models/iris_best_pipeline --input new_rows.csv
+exit code: 0

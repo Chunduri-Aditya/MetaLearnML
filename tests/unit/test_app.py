@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from examples.app import (
     UPLOAD_CHOICE,
     contenders,
     model_label,
+    predict_upload,
     preprocessing_label,
     ranked_candidates,
     run_search,
@@ -293,6 +295,10 @@ def _ranking(page):
     return next(shown.value for shown in page.dataframe if "Rank" in shown.value.columns)
 
 
+def _predicted(page):
+    return next(shown.value for shown in page.dataframe if "predicted_label" in shown.value.columns)
+
+
 def _metric(page, label_start: str) -> str:
     return next(shown.value for shown in page.metric if shown.label.startswith(label_start))
 
@@ -325,6 +331,7 @@ def test_page_runs_the_bundled_sample_and_shows_verdict_winner_scores_and_rankin
     told = next(shown.value for shown in page.markdown if shown.value.startswith("Best pipeline:"))
     assert ranking.loc[0, "Model"] in told
     assert "on the 30 held-back test rows" in told
+    assert "Always guessing the same answer would score 0.1667" in _captions(page)
     assert len(page.get("vega_lite_chart")) == 1
 
 
@@ -364,6 +371,49 @@ def test_page_runs_the_search_on_an_uploaded_table(work_folder, tiny_csv):
     assert (work_folder / "saved_models" / "My_table_best_pipeline" / "manifest.json").exists()
 
 
+def test_predict_upload_adds_the_prediction_to_the_uploaded_rows(work_folder, tiny_csv):
+    bundle = run_search(tiny_csv, "label")["bundle_path"]
+    rows = b"id,number,category\n7,3.0,a\n8,4.0,b\n"
+
+    table = predict_upload(bundle, "../new rows.csv", rows, work_folder / "session")
+
+    assert list(table.columns) == ["id", "number", "category", "predicted_label"]
+    assert table["id"].tolist() == ["7", "8"]
+    assert table["number"].tolist() == ["3.0", "4.0"]
+    assert set(table["predicted_label"]) <= {0, 1}
+    assert not (work_folder / "new_rows.csv").exists()
+
+
+def test_page_predicts_the_rows_of_a_second_upload_after_a_search(work_folder, tiny_csv):
+    page = _open_page()
+    assert "Predict new rows" not in [shown.value for shown in page.subheader]
+    _upload(page, "table.csv", tiny_csv.read_bytes())
+    _run(page)
+    assert "Predict new rows" in [shown.value for shown in page.subheader]
+
+    page.main.file_uploader[0].set_value(
+        ("table.csv", b"number,category\n3.0,a\n4.0,b\n", "text/csv")
+    ).run()
+
+    assert not page.exception and not page.error
+    assert _predicted(page)["predicted_label"].isin([0, 1]).tolist() == [True, True]
+    # The upload of new rows has the name of the first table and must not take its place.
+    assert page.metric
+    page.run()
+    assert page.metric and len(_predicted(page)) == 2
+
+
+def test_page_explains_new_rows_that_lack_a_column(work_folder):
+    page = _run(_open_page())
+
+    page.main.file_uploader[0].set_value(("new.csv", b"sepal_length\n5.1\n", "text/csv")).run()
+
+    assert not page.exception
+    assert page.error[0].value == "These rows could not be predicted."
+    assert "petal_length" in page.text[-1].value
+    assert page.metric
+
+
 def test_page_shows_the_reason_when_the_engine_refuses_a_table(work_folder):
     notes = "\n".join(f"{i},{i % 2},a long free text remark number {i}" for i in range(40))
     page = _open_page()
@@ -383,6 +433,45 @@ def test_page_script_finds_the_engine_when_started_from_another_folder(tmp_path)
         [sys.executable, str(PAGE)], cwd=tmp_path, capture_output=True, text=True, timeout=120
     )
     assert completed.returncode == 0, completed.stderr[-2000:]
+
+
+def test_page_runs_the_task_that_was_chosen_and_drops_the_result_when_it_changes(
+    work_folder, tiny_csv
+):
+    page = _open_page()
+    _upload(page, "d.csv", tiny_csv.read_bytes())
+    task = page.sidebar.selectbox[1]
+    assert (task.label, task.value) == ("Task", "Guess from the target")
+    _run(page)
+    assert _metric(page, "Test score (Macro F1)")
+
+    page.sidebar.selectbox[1].set_value("Regression").run()
+    assert not page.metric
+    _run(page)
+
+    assert not page.exception
+    assert _metric(page, "Test score (R²)")
+
+
+def test_page_names_a_column_that_labels_the_rows_and_can_leave_it_out(work_folder, tiny_csv):
+    header, *rows = tiny_csv.read_text().splitlines()
+    table = "\n".join([f"customer_id,{header}", *(f"C{i},{row}" for i, row in enumerate(rows))])
+    page = _open_page()
+    _upload(page, "d.csv", table.encode())
+    assert "customer_id" in page.sidebar.text[0].value
+    choice = page.sidebar.multiselect[0]
+    assert (choice.value, choice.options) == ([], ["customer_id", "number", "category"])
+
+    choice.set_value(["customer_id"]).run()
+    assert not page.sidebar.text
+    _run(page)
+
+    assert not page.exception and page.metric
+    manifest = work_folder / "saved_models" / "d_best_pipeline" / "manifest.json"
+    assert json.loads(manifest.read_text())["input_columns"] == ["number", "category"]
+
+    page.sidebar.multiselect[0].set_value([]).run()
+    assert not page.metric
 
 
 def test_page_drops_the_old_result_when_another_table_arrives_under_the_same_name(
@@ -419,7 +508,7 @@ def test_page_explains_column_names_that_repeat(work_folder):
     assert "more than once: a" in page.text[0].value
 
 
-def test_page_says_so_when_the_engine_builds_no_candidate(work_folder):
+def test_page_says_so_when_the_table_has_no_column_besides_the_target(work_folder):
     rows = "\n".join(str(i % 2) for i in range(40))
     page = _open_page()
     _upload(page, "bare.csv", f"label\n{rows}\n".encode())
@@ -427,7 +516,8 @@ def test_page_says_so_when_the_engine_builds_no_candidate(work_folder):
     _run(page)
 
     assert not page.exception
-    assert "no candidate pipeline" in page.error[0].value
+    assert page.error[0].value == "The search could not run."
+    assert "no column besides the target 'label'" in page.text[0].value
 
 
 def test_page_lists_the_engine_reasons_when_every_candidate_fails(work_folder):
@@ -441,3 +531,16 @@ def test_page_lists_the_engine_reasons_when_every_candidate_fails(work_folder):
     assert page.error[0].value == "No candidate could be evaluated on this table."
     assert "infinity" in page.text[0].value
     assert not [shown for shown in page.caption if "Saved pipeline" in shown.value]
+
+
+def test_page_shows_the_result_and_the_reason_when_the_history_is_unreadable(work_folder, tiny_csv):
+    (work_folder / "experiments").mkdir()
+    (work_folder / "experiments" / "meta_train.csv").write_text("dataset_name,metric\nold,0.8\n")
+    page = _open_page()
+    _upload(page, "table.csv", tiny_csv.read_bytes())
+
+    _run(page)
+
+    assert not page.exception and not page.error
+    assert _ranking(page).loc[0, "Note"] == "winner"
+    assert "Meta-model retraining disabled" in page.text[0].value

@@ -17,6 +17,7 @@ import torch
 from engine.candidate_evaluator import FittedCandidate
 from engine.meta_features import META_FEATURE_SCHEMA_VERSION
 from models.model_zoo import MODEL_REGISTRY, build_model
+from utils.datasets import load_csv_with_fallback
 
 PIPELINE_BUNDLE_SCHEMA_VERSION = 1
 
@@ -88,6 +89,7 @@ def save_pipeline_bundle(
     *,
     task_type: str,
     metric_name: str,
+    target_name: str | None = None,
     label_encoder: Any = None,
     selection_cv_mean: float | None = None,
     selection_cv_std: float | None = None,
@@ -136,6 +138,7 @@ def save_pipeline_bundle(
         "training": asdict(fitted.candidate.training),
         "fitted_epochs": fitted.fitted_epochs,
         "task_type": task_type,
+        "target_name": target_name,
         "metric_name": metric_name,
         "selection_cv_mean": selection_cv_mean,
         "selection_cv_std": selection_cv_std,
@@ -202,3 +205,45 @@ def load_pipeline_bundle(path: str | Path, *, device: str = "cpu") -> LoadedPipe
         label_encoder=label_encoder,
         device=device,
     )
+
+
+def predict_table(bundle_path: str | Path, csv_path: str | Path) -> pd.DataFrame:
+    """Return the table in ``csv_path`` with the predictions of a saved pipeline as a new column.
+
+    Every cell comes back as text, as it is written in the file, and an ``id`` column stays. The new
+    column is named ``predicted_`` plus the target, with ``_new`` at the end when the table has a
+    column of that name already. A target column in the table plays no part.
+    """
+    try:
+        bundle = load_pipeline_bundle(bundle_path)
+    except (FileNotFoundError, PermissionError):
+        raise
+    except Exception as error:  # Reading a damaged file can fail in almost any way.
+        raise ValueError(
+            f"The saved pipeline in {bundle_path} cannot be read ({type(error).__name__}). One of its "
+            "files is damaged or comes from another version. Run the search again to make a new one."
+        ) from error
+    features = load_csv_with_fallback(csv_path)
+    if features.empty:
+        raise ValueError(f"{csv_path} has no rows to predict.")
+    for column in bundle.manifest["numeric_columns"]:
+        if column in features and not pd.api.types.is_numeric_dtype(features[column]):
+            raise ValueError(
+                f"The column '{column}' holds text in {csv_path}, "
+                "but the pipeline was trained on numbers there."
+            )
+    # Cells such as "07" or "TRUE" were text in training. pandas reads them as numbers or as True
+    # when the new file has nothing else in that column, and the pipeline would know none of them.
+    numbers = features.select_dtypes(["number", "bool"]).columns
+    codes = [column for column in bundle.manifest["categorical_columns"] if column in numbers]
+    if codes:
+        features[codes] = load_csv_with_fallback(csv_path, dtype=str)[codes]
+    table = pd.read_csv(csv_path, dtype=str, keep_default_na=False)
+    target = bundle.manifest.get("target_name")
+    name = f"predicted_{target}" if target else "predicted"
+    if name in table:
+        while name in table:
+            name += "_new"
+        print(f"[INFO] The table already has predictions, so the new column is named '{name}'.")
+    table[name] = bundle.predict(features)
+    return table

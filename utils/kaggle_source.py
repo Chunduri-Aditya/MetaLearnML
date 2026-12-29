@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import os
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 PREFIX = "kaggle:"
@@ -46,9 +48,18 @@ def resolve(source: str, cache: Path = CACHE, download=_download) -> str:
     dest = cache / slug.replace("/", "__")
     csvs = sorted(dest.rglob("*.csv")) if dest.exists() else []
     if not csvs:
-        archive = download(slug, dest)
-        with zipfile.ZipFile(archive) as zf:
-            zf.extractall(dest)
+        try:
+            archive = download(slug, dest)
+            with zipfile.ZipFile(archive) as zf:
+                zf.extractall(dest)
+        except (
+            RuntimeError,
+            OSError,
+            http.client.HTTPException,
+            zipfile.BadZipFile,
+            zlib.error,
+        ) as error:
+            raise ValueError(f"Kaggle dataset {slug} could not be loaded: {error}") from error
         csvs = sorted(dest.rglob("*.csv"))
     if not csvs:
         raise FileNotFoundError(f"No CSV in Kaggle dataset {slug}")

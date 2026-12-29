@@ -11,7 +11,8 @@ make ui
 
 Pick the bundled iris sample or upload a CSV, choose the target column and press
 **Run search**. The page shows the winner, its test score and the ranked candidates as a
-table and a chart. It runs the same search as `python main.py --autopilot` and writes its
+table and a chart. Under them you can upload new rows and download them with their predictions.
+It runs the same search as `python main.py --autopilot` and writes its
 report to `experiments/reports/` and the selected pipeline to `saved_models/`.
 
 ## The sample: `data/iris.csv`

@@ -1,0 +1,34 @@
+(tables/words.csv: 90 made up members; active is TRUE, FALSE or unknown, and only TRUE stays.
+ tables/gaps.csv: 90 made up members; active is True, False or empty.
+ The same commands in a fresh copy of the code before and after the change.)
+
+BEFORE (ceb3b7c)
+$ python main.py --autopilot tables/words.csv --label label | grep "Untouched test"
+Untouched test: 1.0000 (18 rows)
+$ python main.py --predict saved_models/words_best_pipeline --input new_words.csv
+active,predicted_label
+True,goes
+False,goes
+exit code: 0
+$ python main.py --autopilot tables/gaps.csv --label label --exhaustive | grep Tried
+Tried: 56 of 56 candidates
+fold runs of these recipes in experiments/results.csv:
+status
+success    140
+failed     140
+Encoders require their input argument must be uniformly strings or numbers. Got ['bool', 'str']
+
+AFTER (d417d0e)
+$ python main.py --autopilot tables/words.csv --label label | grep "Untouched test"
+Untouched test: 1.0000 (18 rows)
+$ python main.py --predict saved_models/words_best_pipeline --input new_words.csv
+active,predicted_label
+TRUE,stays
+FALSE,goes
+exit code: 0
+$ python main.py --autopilot tables/gaps.csv --label label --exhaustive | grep Tried
+Tried: 14 of 14 candidates
+fold runs of these recipes in experiments/results.csv:
+status
+success    70
+

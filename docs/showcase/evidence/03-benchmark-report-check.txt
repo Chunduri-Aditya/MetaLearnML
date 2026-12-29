@@ -1,0 +1,52 @@
+$ python -m benchmarks.run report-check
+Matplotlib is building the font cache; this may take a moment.
+[BENCHMARK] Deterministic report artifacts match committed hashes
+exit code: 0
+
+$ sed -n "11,18p;42,50p" benchmarks/reports/benchmark.md   (the report that the check above rebuilt)
+- Median evaluation reduction for proxy+meta versus random to reach regret ≤ 0.05: **0.0%** (dataset-bootstrap 95% CI **0.0% to 50.0%**, 10,000 resamples).
+- Proxy+meta median quality retention at budget 10: **100.0%**.
+- Proxy+meta median final-test normalized regret at budget 10: **0.0**.
+- Failed candidate runs retained in denominators: **18**.
+
+The speedup claim criterion is **not met**. The criterion requires a wholly positive bootstrap interval for evaluation reduction, at least 95% median quality retention at budget 10, and no more than 0.05 median final-test normalized regret.
+
+## Per-dataset untouched-test results
+
+| Method | Median regret | Median Spearman | Median Recall@5 | Median NDCG@5 |
+|---|---:|---:|---:|---:|
+| Random | 0.001023 | 0.021622 | 0.200000 | 0.044561 |
+| Proxy only | 0.000004 | 0.028847 | 0.200000 | 0.082329 |
+| Meta only | 0.000000 | 0.567568 | 0.400000 | 0.184970 |
+| Proxy + meta | 0.000000 | 0.406976 | 0.400000 | 0.191430 |
+
+The full budget-by-budget values are committed in `results/per_dataset_summary.csv`.
+
+$ python -c <script below>   (tries until regret <= 0.05, median of 3 seeds, from the stored rows)
+import pandas as pd
+from benchmarks.analyze import _evaluations_to_95
+rows = pd.read_csv("benchmarks/results/method_results.csv")
+t = _evaluations_to_95(rows).groupby(["dataset_id","method"])["evaluations_to_95"].median().unstack()
+print(t[["meta","proxy_meta","random"]].to_string())
+for m in ("meta","proxy_meta"):
+    print(m, "against random: fewer tries on", int((t[m]<t.random).sum()), "tables, same on", int((t[m]==t.random).sum()), ", more on", int((t[m]>t.random).sum()))
+
+method                meta  proxy_meta  random
+dataset_id                                    
+abalone                1.0         1.0     3.0
+adult                  5.0         5.0     3.0
+bioresponse            5.0         3.0     5.0
+colleges               1.0         1.0     1.0
+credit-g               7.0         7.0     5.0
+dresses-sales         10.0        14.0    14.0
+elevators              1.0         1.0     1.0
+eucalyptus             1.0         1.0     3.0
+house-prices-nominal   1.0         1.0     1.0
+iris                   1.0         1.0     1.0
+micro-mass            28.0        14.0    28.0
+phoneme                3.0         3.0     5.0
+quake                  1.0         1.0     1.0
+sensory                1.0         1.0     1.0
+wine-quality           3.0         3.0     9.0
+meta against random: fewer tries on 5 tables, same on 8 , more on 2
+proxy_meta against random: fewer tries on 6 tables, same on 7 , more on 2

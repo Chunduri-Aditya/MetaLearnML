@@ -163,7 +163,7 @@ def _model_training_config(
     early_stopping_patience: int,
     random_state: int,
 ) -> TrainingConfig:
-    model_config_path = Path("configs/models.yaml")
+    model_config_path = Path(__file__).resolve().parents[1] / "configs" / "models.yaml"
     configured: dict[str, Any] = {}
     if model_config_path.exists():
         configured = yaml.safe_load(model_config_path.read_text()) or {}
@@ -292,7 +292,11 @@ def rank_candidate_universe(
             for candidate, score in learner.rank_specs(dataset_meta, candidates):
                 predicted[candidate.candidate_id] = score
         else:
-            meta_reason = meta_reason or "No compatible trained meta-model; stable fallback used"
+            meta_reason = meta_reason or (
+                "too few notes from earlier runs on this task and metric yet"
+                if Path(options.meta_data_path).exists()
+                else "no notes from earlier runs yet"
+            )
 
     if options.ordering_mode == "registry":
         return candidates, predicted, meta_reason
@@ -493,6 +497,7 @@ def run_ranked_search(
             options.bundle_dir,
             task_type=task_type,
             metric_name=metric.name,
+            target_name=dataset_meta.get("target_name"),
             label_encoder=label_encoder,
             selection_cv_mean=best.selection_cv_mean,
             selection_cv_std=best.selection_cv_std,

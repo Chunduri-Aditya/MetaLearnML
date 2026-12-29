@@ -1,0 +1,370 @@
+Third check, on commit 0e5ae9b. The computer was busy with other work, so the times are long.
+
+$ make test
+.venv/bin/pytest -q --cov=engine --cov=models --cov=utils --cov-report=term-missing --cov-fail-under=70 -m "not neo4j and not slow"
+....................................................F................... [ 30%]
+........................................................................ [ 60%]
+........................................................................ [ 90%]
+.......................                                                  [100%]
+=================================== FAILURES ===================================
+___________ test_sequential_parallel_parity_and_exhaustive_behavior ____________
+
+numeric_regression = (       first    second
+0   0.001230  0.203139
+1   0.298746 -0.463308
+2  -0.274138       NaN
+3  -0.890592 -1.187195
+4 ...1.2182702 , -0.5236772 ,
+        2.2986948 , -0.25932056,  2.141741  ,  1.9341465 , -1.5474495 ],
+      dtype=float32))
+numeric_strategy = PreprocessingStrategy(name='numeric_scaler=standard__numeric_imputer=median__categorical_encoder=none__categorical_imputer=none', numeric_scaler='standard', categorical_encoder='none', numeric_imputer='median', categorical_imputer='none')
+
+    def test_sequential_parallel_parity_and_exhaustive_behavior(numeric_regression, numeric_strategy):
+        frame, target = numeric_regression
+        prepared = prepare_search_data(frame, target, "regression", cv_folds=3)
+        common = dict(
+            ordering_mode="registry",
+            max_candidates=1,
+            use_proxy_ranking=False,
+            use_meta_learning=False,
+            refit_on_development=False,
+            random_state=42,
+        )
+        sequential = run_ranked_search(
+            prepared.X_development,
+            prepared.y_development,
+            prepared.dataset_meta,
+            "regression",
+            "r2",
+            prepared.folds,
+            options=SearchOptions(**common, n_jobs=1),
+            strategies=[numeric_strategy],
+            max_epochs=1,
+            early_stopping_patience=1,
+        )
+>       parallel = run_ranked_search(
+            prepared.X_development,
+            prepared.y_development,
+            prepared.dataset_meta,
+            "regression",
+            "r2",
+            prepared.folds,
+            options=SearchOptions(**common, n_jobs=2),
+            strategies=[numeric_strategy],
+            max_epochs=1,
+            early_stopping_patience=1,
+        )
+
+tests/integration/test_parallel_search.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+engine/search.py:444: in run_ranked_search
+    results = _evaluate_ranked(
+engine/search.py:375: in _evaluate_ranked
+    evaluated = Parallel(n_jobs=options.n_jobs, backend="loky")(
+.venv/lib/python3.11/site-packages/joblib/parallel.py:1977: in __call__
+    n_jobs = self._initialize_backend()
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.11/site-packages/joblib/parallel.py:1379: in _initialize_backend
+    n_jobs = self._backend.configure(
+.venv/lib/python3.11/site-packages/joblib/_parallel_backends.py:639: in configure
+    self._workers = get_memmapping_executor(
+.venv/lib/python3.11/site-packages/joblib/executor.py:18: in get_memmapping_executor
+    return MemmappingExecutor.get_memmapping_executor(n_jobs, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.11/site-packages/joblib/executor.py:59: in get_memmapping_executor
+    _executor, executor_is_reused = super().get_reusable_executor(
+.venv/lib/python3.11/site-packages/joblib/externals/loky/reusable_executor.py:182: in get_reusable_executor
+    _executor = executor = cls(
+.venv/lib/python3.11/site-packages/joblib/externals/loky/reusable_executor.py:118: in __init__
+    super().__init__(
+.venv/lib/python3.11/site-packages/joblib/externals/loky/process_executor.py:1092: in __init__
+    _check_system_limits()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _check_system_limits():
+        global _system_limits_checked, _system_limited
+        if _system_limits_checked and _system_limited:
+            raise NotImplementedError(_system_limited)
+        _system_limits_checked = True
+        try:
+>           nsems_max = os.sysconf("SC_SEM_NSEMS_MAX")
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           PermissionError: [Errno 1] Operation not permitted
+
+.venv/lib/python3.11/site-packages/joblib/externals/loky/process_executor.py:972: PermissionError
+=============================== warnings summary ===============================
+tests/integration/test_end_to_end.py: 106 warnings
+tests/integration/test_search.py: 2 warnings
+tests/unit/test_app.py: 220 warnings
+tests/unit/test_model_registry.py: 1 warning
+tests/unit/test_preprocessing.py: 4 warnings
+tests/unit/test_trainer.py: 1 warning
+  .venv/lib/python3.11/site-packages/sklearn/linear_model/_logistic.py:455: DeprecationWarning: scipy.optimize: The `disp` and `iprint` options of the L-BFGS-B solver are deprecated and will be removed in SciPy 1.18.0.
+    opt_res = optimize.minimize(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+
+--------- coverage: platform darwin, python 3.11.15-final-0 ----------
+Name                                    Stmts   Miss  Cover   Missing
+---------------------------------------------------------------------
+engine/bundle.py                          132     14    89%   29, 44, 69-71, 80-83, 103, 109-110, 127, 177
+engine/candidate_evaluator.py             173     13    92%   45-55, 76, 201, 207
+engine/candidates.py                      114      9    92%   26, 28, 30, 32, 36-37, 58, 60, 74
+engine/config.py                           69     10    86%   73, 78, 80, 82, 84, 86, 91, 95, 99-101
+engine/evaluator.py                       113     39    65%   29, 48-50, 58-67, 85-111, 134-136, 160-161, 185-186, 225
+engine/intelligent_search.py               17     17     0%   3-68
+engine/intelligent_search_parallel.py      10     10     0%   3-59
+engine/meta_features.py                   103      8    92%   85, 89, 126, 129-130, 132, 201, 213
+engine/meta_history.py                    174     20    89%   104-112, 128-129, 131, 152, 154, 172, 188-190, 201-203, 209-210, 214, 257, 329
+engine/meta_learner.py                    146     34    77%   57-66, 72, 99, 176, 192, 213-218, 222, 256, 258, 264, 266, 294-300, 306-316
+engine/orchestrator.py                    147     11    93%   226-253
+engine/predictor.py                       106     11    90%   95-106, 133-135, 155
+engine/preprocessing_strategies.py        185     22    88%   30-32, 47, 51, 100, 102, 105, 155, 165, 278, 281-282, 287, 320, 326, 358-361, 389-390
+engine/report_generator.py                 66      5    92%   17, 19, 26, 146, 192
+engine/search.py                          180     12    93%   74, 76, 78, 84, 155, 240-241, 289-290, 389-404
+engine/splitting.py                       102     13    87%   55, 58, 64, 71, 85, 87, 124, 126, 129, 161, 183, 187, 190
+engine/trainer.py                         106      9    92%   47-48, 61-64, 88, 93, 188-189
+models/model_zoo.py                        35      2    94%   181, 183
+models/sk_models.py                        71      2    97%   38, 54
+utils/datasets.py                         395    154    61%   42, 84-86, 91-93, 98-100, 138-140, 147, 194, 205-206, 211-212, 276-281, 283, 326-327, 361, 399-407, 437, 458, 533, 545-585, 609, 640, 651-657, 661, 680-681, 697, 718-720, 726-735, 740, 743-746, 791-824, 838-846, 872-928
+utils/kaggle_source.py                     48     20    58%   18-25, 29-39, 58
+utils/seed_utils.py                        14      3    79%   22-24
+---------------------------------------------------------------------
+TOTAL                                    2620    438    83%
+
+2 files skipped due to complete coverage.
+
+Required test coverage of 70% reached. Total coverage: 83.28%
+=========================== short test summary info ============================
+FAILED tests/integration/test_parallel_search.py::test_sequential_parallel_parity_and_exhaustive_behavior
+1 failed, 238 passed, 4 deselected, 334 warnings in 507.43s (0:08:27)
+make: *** [test] Error 1
+exit code: 2
+Sun Dec 27 02:05:22 PST 2026
+(the one failure is the process pool that the sandbox refuses)
+
+$ .venv/bin/pytest -q -p no:cacheprovider -m "slow and not neo4j"
+3 passed, 240 deselected, 42 warnings in 56.04s
+
+$ .venv/bin/ruff check . ; .venv/bin/ruff format --check .   (in a copy of the committed files)
+All checks passed!
+82 files already formatted
+
+$ python -m benchmarks.run report-check   (in the copy)
+[BENCHMARK] Deterministic report artifacts match committed hashes
+
+$ python scripts/baseline_replay.py   (in the copy)
+The output is the same as in 07-baseline.txt.
+
+The new tests against the older code (76eb627), to see that they check the change
+33 failed, 30 passed, 1 warning, 2 errors in 81.34s (0:01:21)
+(the 2 errors are test files that import functions the older code does not have)
+
+New rows that --predict does not treat well (in the copy; mem_best_pipeline was trained on 120 made up members, active is True or False)
+$ cat m2.csv
+age,active,plan
+30,True,001
+40,,002
+$ python main.py --predict saved_models/mem_best_pipeline --input m2.csv
+The prediction could not run. The column 'active' holds text in m2.csv, but the pipeline was trained on numbers there.
+exit code: 2
+$ cat gap.csv
+visits,score
+3,20
+,33
+$ python main.py --predict saved_models/people_best_pipeline --input gap.csv
+visits,score,predicted_age
+3.0,20,38.024006
+,33,63.539078
+exit code: 0
+
+==============================================================================
+Fourth check, on commit d82474e. The record above is the third check, on older code, and stays as it was.
+
+Sun Dec 27 02:31:18 PST 2026
+$ make test
+.venv/bin/pytest -q --cov=engine --cov=models --cov=utils --cov-report=term-missing --cov-fail-under=70 -m "not neo4j and not slow"
+..........................................................F............. [ 29%]
+........................................................................ [ 58%]
+........................................................................ [ 87%]
+...............................                                          [100%]
+=================================== FAILURES ===================================
+___________ test_sequential_parallel_parity_and_exhaustive_behavior ____________
+
+numeric_regression = (       first    second
+0   0.001230  0.203139
+1   0.298746 -0.463308
+2  -0.274138       NaN
+3  -0.890592 -1.187195
+4 ...1.2182702 , -0.5236772 ,
+        2.2986948 , -0.25932056,  2.141741  ,  1.9341465 , -1.5474495 ],
+      dtype=float32))
+numeric_strategy = PreprocessingStrategy(name='numeric_scaler=standard__numeric_imputer=median__categorical_encoder=none__categorical_imputer=none', numeric_scaler='standard', categorical_encoder='none', numeric_imputer='median', categorical_imputer='none')
+
+    def test_sequential_parallel_parity_and_exhaustive_behavior(numeric_regression, numeric_strategy):
+        frame, target = numeric_regression
+        prepared = prepare_search_data(frame, target, "regression", cv_folds=3)
+        common = dict(
+            ordering_mode="registry",
+            max_candidates=1,
+            use_proxy_ranking=False,
+            use_meta_learning=False,
+            refit_on_development=False,
+            random_state=42,
+        )
+        sequential = run_ranked_search(
+            prepared.X_development,
+            prepared.y_development,
+            prepared.dataset_meta,
+            "regression",
+            "r2",
+            prepared.folds,
+            options=SearchOptions(**common, n_jobs=1),
+            strategies=[numeric_strategy],
+            max_epochs=1,
+            early_stopping_patience=1,
+        )
+>       parallel = run_ranked_search(
+            prepared.X_development,
+            prepared.y_development,
+            prepared.dataset_meta,
+            "regression",
+            "r2",
+            prepared.folds,
+            options=SearchOptions(**common, n_jobs=2),
+            strategies=[numeric_strategy],
+            max_epochs=1,
+            early_stopping_patience=1,
+        )
+
+tests/integration/test_parallel_search.py:33: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+engine/search.py:444: in run_ranked_search
+    results = _evaluate_ranked(
+engine/search.py:375: in _evaluate_ranked
+    evaluated = Parallel(n_jobs=options.n_jobs, backend="loky")(
+.venv/lib/python3.11/site-packages/joblib/parallel.py:1977: in __call__
+    n_jobs = self._initialize_backend()
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.11/site-packages/joblib/parallel.py:1379: in _initialize_backend
+    n_jobs = self._backend.configure(
+.venv/lib/python3.11/site-packages/joblib/_parallel_backends.py:639: in configure
+    self._workers = get_memmapping_executor(
+.venv/lib/python3.11/site-packages/joblib/executor.py:18: in get_memmapping_executor
+    return MemmappingExecutor.get_memmapping_executor(n_jobs, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.11/site-packages/joblib/executor.py:59: in get_memmapping_executor
+    _executor, executor_is_reused = super().get_reusable_executor(
+.venv/lib/python3.11/site-packages/joblib/externals/loky/reusable_executor.py:182: in get_reusable_executor
+    _executor = executor = cls(
+.venv/lib/python3.11/site-packages/joblib/externals/loky/reusable_executor.py:118: in __init__
+    super().__init__(
+.venv/lib/python3.11/site-packages/joblib/externals/loky/process_executor.py:1092: in __init__
+    _check_system_limits()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _check_system_limits():
+        global _system_limits_checked, _system_limited
+        if _system_limits_checked and _system_limited:
+            raise NotImplementedError(_system_limited)
+        _system_limits_checked = True
+        try:
+>           nsems_max = os.sysconf("SC_SEM_NSEMS_MAX")
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           PermissionError: [Errno 1] Operation not permitted
+
+.venv/lib/python3.11/site-packages/joblib/externals/loky/process_executor.py:972: PermissionError
+=============================== warnings summary ===============================
+tests/integration/test_end_to_end.py: 110 warnings
+tests/integration/test_search.py: 2 warnings
+tests/unit/test_app.py: 220 warnings
+tests/unit/test_model_registry.py: 1 warning
+tests/unit/test_preprocessing.py: 4 warnings
+tests/unit/test_trainer.py: 1 warning
+  .venv/lib/python3.11/site-packages/sklearn/linear_model/_logistic.py:455: DeprecationWarning: scipy.optimize: The `disp` and `iprint` options of the L-BFGS-B solver are deprecated and will be removed in SciPy 1.18.0.
+    opt_res = optimize.minimize(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+
+--------- coverage: platform darwin, python 3.11.15-final-0 ----------
+Name                                    Stmts   Miss  Cover   Missing
+---------------------------------------------------------------------
+engine/bundle.py                          142     14    90%   29, 44, 69-71, 80-83, 103, 109-110, 127, 177
+engine/candidate_evaluator.py             173     13    92%   45-55, 76, 201, 207
+engine/candidates.py                      114      9    92%   26, 28, 30, 32, 36-37, 58, 60, 74
+engine/config.py                           69     10    86%   73, 78, 80, 82, 84, 86, 91, 95, 99-101
+engine/evaluator.py                       113     39    65%   29, 48-50, 58-67, 85-111, 134-136, 160-161, 185-186, 225
+engine/intelligent_search.py               17     17     0%   3-68
+engine/intelligent_search_parallel.py      10     10     0%   3-59
+engine/meta_features.py                   103      8    92%   85, 89, 126, 129-130, 132, 201, 213
+engine/meta_history.py                    174     20    89%   104-112, 128-129, 131, 152, 154, 172, 188-190, 201-203, 209-210, 214, 257, 329
+engine/meta_learner.py                    146     34    77%   57-66, 72, 99, 176, 192, 213-218, 222, 256, 258, 264, 266, 294-300, 306-316
+engine/orchestrator.py                    147     11    93%   226-253
+engine/predictor.py                       106     11    90%   95-106, 133-135, 155
+engine/preprocessing_strategies.py        185     22    88%   30-32, 47, 51, 100, 102, 105, 155, 165, 278, 281-282, 287, 320, 326, 358-361, 389-390
+engine/report_generator.py                 66      5    92%   17, 19, 26, 146, 192
+engine/search.py                          180     12    93%   74, 76, 78, 84, 155, 240-241, 289-290, 389-404
+engine/splitting.py                       102     13    87%   55, 58, 64, 71, 85, 87, 124, 126, 129, 161, 183, 187, 190
+engine/trainer.py                         106      9    92%   47-48, 61-64, 88, 93, 188-189
+models/model_zoo.py                        35      2    94%   181, 183
+models/sk_models.py                        71      2    97%   38, 54
+utils/datasets.py                         398    154    61%   42, 84-86, 91-93, 98-100, 138-140, 147, 199, 210-211, 216-217, 281-286, 288, 331-332, 366, 404-412, 442, 463, 538, 550-590, 614, 645, 656-662, 666, 685-686, 702, 723-725, 731-740, 745, 748-751, 796-829, 843-851, 877-933
+utils/kaggle_source.py                     48     20    58%   18-25, 29-39, 58
+utils/seed_utils.py                        14      3    79%   22-24
+---------------------------------------------------------------------
+TOTAL                                    2633    438    83%
+
+2 files skipped due to complete coverage.
+
+Required test coverage of 70% reached. Total coverage: 83.36%
+=========================== short test summary info ============================
+FAILED tests/integration/test_parallel_search.py::test_sequential_parallel_parity_and_exhaustive_behavior
+1 failed, 246 passed, 4 deselected, 338 warnings in 234.61s (0:03:54)
+make: *** [test] Error 1
+exit code: 2
+Sun Dec 27 02:35:18 PST 2026
+(the one failure is the process pool that the sandbox refuses)
+
+$ python -m pytest -q -p no:cacheprovider -m "slow and not neo4j"   (in a fresh copy of the committed files)
+3 passed, 248 deselected, 42 warnings in 5.93s
+
+$ ruff check . ; ruff format --check .
+All checks passed!
+82 files already formatted
+
+$ python -m benchmarks.run report-check   (in the copy)
+[BENCHMARK] Deterministic report artifacts match committed hashes
+
+$ python scripts/baseline_replay.py   (in the copy)
+The output is the same as in 07-baseline.txt.
+
+The tests of d82474e against older code, to see that they check the change
+against ceb3b7c, a selection of 26 tests on the last fixes: 11 failed, 15 passed
+against 76eb627, all but the slow and Neo4j tests: 37 failed, 113 passed, 7 errors
+(5 of the errors are test files that import functions the older code does not have)
+
+Which columns are named as labels (in the copy; t.csv holds 100 made up rows, three of its columns are running numbers)
+$ head -2 t.csv
+customer_number,CustomerID,customer id,visits,paid,passed
+5000,100,900,16,False,0.0
+$ python main.py --autopilot t.csv --label paid --max-candidates 2 | grep WARN
+[WARN] The column 'customer_id' is different in nearly every row. To leave it out use --drop customer_id
+(customer_number and CustomerID are not named)
+
+New rows in which every line ends with a comma that the header does not have (in the copy)
+$ cat tail.csv
+sepal_length,sepal_width,petal_length,petal_width
+5.0,3.4,1.5,0.2,
+6.1,2.8,4.5,1.4,
+6.9,3.1,5.8,2.2,
+$ python main.py --predict saved_models/iris_best_pipeline --input tail.csv
+sepal_length,sepal_width,petal_length,petal_width,predicted_species
+3.4,1.5,0.2,,setosa
+2.8,4.5,1.4,,virginica
+3.1,5.8,2.2,,virginica
+exit code: 0
+(every cell moved one column to the left and the first one is gone; without the commas the second flower is versicolor)
+
+A Kaggle download that breaks off (made up errors, no network)
+TimeoutError, ConnectionResetError and IncompleteRead leave utils/kaggle_source.resolve as they are, so main.py would
+end with a traceback and not with one line.

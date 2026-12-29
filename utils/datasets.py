@@ -1,6 +1,7 @@
 # Dataset loading utilities
 # This can be extended to load real datasets from CSV, etc.
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,8 +29,11 @@ def infer_task_type(y: pd.Series) -> str:
     is_float = pd.api.types.is_float_dtype(y)
     is_int = pd.api.types.is_integer_dtype(y)
 
-    # Float dtype → regression
-    if is_float:
+    # Two whole numbers stored as floats, such as 0.0 and 1.0, are two classes
+    if is_float and n_unique == 2 and (y.dropna() % 1 == 0).all():
+        task_type = "binary_classification"
+    # Any other float dtype → regression
+    elif is_float:
         task_type = "regression"
     # Integer with many unique values → regression
     elif is_int:
@@ -96,12 +100,13 @@ def create_data_loaders(train_dataset, val_dataset, train_batch_size=32, val_bat
     return train_loader, val_loader
 
 
-def load_csv_with_fallback(path: str) -> pd.DataFrame:
+def load_csv_with_fallback(path: str, dtype: Any = None) -> pd.DataFrame:
     """
     Load CSV with robust handling of missing/ugly headers.
 
     Args:
         path: Path to CSV file
+        dtype: Column type for pandas, such as ``str`` to keep every cell as it is written
 
     Returns:
         DataFrame with clean column names
@@ -112,9 +117,16 @@ def load_csv_with_fallback(path: str) -> pd.DataFrame:
 
     # First attempt: read with default settings
     try:
-        df = pd.read_csv(path, low_memory=False)
+        df = pd.read_csv(path, low_memory=False, dtype=dtype)
     except Exception as e:
         raise ValueError(f"Failed to read CSV at {path}: {e}") from e
+
+    # pandas takes the first cells for row names then, and every other cell moves to the left.
+    if not isinstance(df.index, pd.RangeIndex):
+        raise ValueError(
+            f"The rows of {path} have more cells than its header line. "
+            "Remove the extra comma at the end of the rows, or give every column a name."
+        )
 
     # Drop obvious junk index columns
     junk_cols = [c for c in df.columns if str(c).lower() in ["unnamed: 0", "index", "id"]]
@@ -130,7 +142,7 @@ def load_csv_with_fallback(path: str) -> pd.DataFrame:
 
     if not has_real_header:
         # Re-read with header=None and create placeholder names
-        df = pd.read_csv(path, header=None, low_memory=False)
+        df = pd.read_csv(path, header=None, low_memory=False, dtype=dtype)
         df.columns = [f"col_{i}" for i in range(df.shape[1])]
         print("[INFO] No meaningful headers detected. Using placeholder names: col_0, col_1, ...")
     else:
@@ -152,6 +164,11 @@ def load_csv_with_fallback(path: str) -> pd.DataFrame:
             f"Column names that appear more than once: {', '.join(repeated)}. "
             "Rename them in the file, then load it again."
         )
+
+    # True and False are numbers to pandas, but not in a column that also has an empty cell.
+    for column in df.select_dtypes("object"):
+        if df[column].dropna().isin([True, False]).all():
+            df[column] = df[column].astype(float)
 
     return df
 
@@ -226,11 +243,31 @@ def load_tabular_dataset(
     }
 
 
+def row_labels(X_df: pd.DataFrame) -> list[str]:
+    """Name the columns that differ in nearly every row, such as an id or a date.
+
+    A model cannot learn much from such a column. Numbers differ in every row too, so a number
+    counts only when it is whole and its column name ends in ``_id``.
+    """
+    if len(X_df) < 20:
+        return []
+    return [
+        column
+        for column, values in X_df.items()
+        if values.nunique() >= 0.95 * len(X_df)
+        and (
+            not pd.api.types.is_numeric_dtype(values)
+            or (pd.api.types.is_integer_dtype(values) and str(column).lower().endswith("_id"))
+        )
+    ]
+
+
 def load_raw_tabular_dataset(
     path: str,
     label_col: str | None = None,
     dataset_name: str | None = None,
     task_type: str | None = None,
+    drop_columns: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Load raw feature/target frames without fitting target or feature transforms."""
     import hashlib
@@ -238,6 +275,15 @@ def load_raw_tabular_dataset(
     source = Path(path)
     dataset_name = dataset_name or source.stem
     df = load_csv_with_fallback(source)
+    unknown = [column for column in drop_columns if column not in df.columns]
+    if unknown:
+        raise ValueError(
+            f"Columns to drop that are not in the table: {', '.join(unknown)}. "
+            f"Available: {list(df.columns)}. Columns named id or index are always left out."
+        )
+    if label_col in drop_columns:
+        raise ValueError(f"The column '{label_col}' is the target, so it cannot be dropped.")
+    df = df.drop(columns=list(drop_columns))
     if label_col is None:
         label_col = _auto_detect_label_column(df)
         if label_col is None:
@@ -248,12 +294,22 @@ def load_raw_tabular_dataset(
     if label_col not in df.columns:
         raise ValueError(f"Label column '{label_col}' not found. Available: {list(df.columns)}")
     X_df = df.drop(columns=[label_col])
+    if X_df.shape[1] == 0:
+        raise ValueError(
+            f"The table has no column besides the target '{label_col}', so there is nothing to "
+            "predict it from. Columns named id or index do not count."
+        )
     y_series = df[label_col]
     blank = int((y_series.isna() | (y_series.astype(str).str.strip() == "")).sum())
     if blank:
         raise ValueError(
             f"The target column '{label_col}' has empty values in {blank} of {len(df)} rows. "
             "Remove or fill those rows, then run the search again."
+        )
+    for column in row_labels(X_df):
+        print(
+            f"[WARN] The column '{column}' is different in nearly every row. "
+            f"To leave it out use --drop {column}"
         )
     resolved_task = task_type or infer_task_type(y_series)
     checksum = hashlib.sha256(source.read_bytes()).hexdigest()
@@ -263,7 +319,7 @@ def load_raw_tabular_dataset(
         "task_type": resolved_task,
         "dataset_name": dataset_name,
         "target_name": label_col,
-        "dataset_id": f"local:{source.resolve()}",
+        "dataset_id": f"local:{source.name}",
         "dataset_version": "1",
         "dataset_checksum": checksum,
     }
@@ -310,7 +366,7 @@ def compute_dataset_metadata(
     if reject_text and text_cols:
         raise ValueError(
             "MetaLearnML v2 does not support inferred free-text features. "
-            f"Remove or transform these columns before running: {text_cols}"
+            f"Transform these columns or leave them out with --drop: {text_cols}"
         )
     missing_fraction = float(X_df.isna().to_numpy().mean()) if X_df.size else 0.0
     if not np.isfinite(missing_fraction) or not 0.0 <= missing_fraction <= 1.0:

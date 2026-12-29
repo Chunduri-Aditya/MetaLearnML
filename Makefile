@@ -1,8 +1,9 @@
 VENV ?= .venv
 PYTHON := $(VENV)/bin/python
 PYTEST := $(VENV)/bin/pytest
+WEB_HOST ?= 127.0.0.1
 
-.PHONY: setup lint test test-integration run ui web benchmark-fetch benchmark-smoke benchmark-full benchmark-report-check clean
+.PHONY: setup lint test test-integration demo run ui web benchmark-fetch benchmark-smoke benchmark-full benchmark-report-check clean
 
 setup:
 	bash scripts/setup.sh $(VENV)
@@ -17,6 +18,9 @@ lint:
 test-integration:
 	$(PYTEST) -q -m "integration and not neo4j"
 
+demo:
+	$(PYTHON) scripts/demo.py
+
 run:
 	$(PYTHON) main.py
 
@@ -24,7 +28,7 @@ ui:
 	$(VENV)/bin/streamlit run examples/app.py --server.headless true --server.address localhost
 
 web:
-	$(VENV)/bin/uvicorn web.app:app --host 0.0.0.0 --port 8000
+	$(VENV)/bin/uvicorn web.app:app --host $(WEB_HOST) --port 8000
 
 benchmark-fetch:
 	$(PYTHON) -m benchmarks.run fetch

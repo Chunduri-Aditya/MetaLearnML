@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 import torch
 
+from engine.search import generate_candidate_universe
 from models.model_zoo import MODEL_REGISTRY, build_model, validate_model_registry
 
 
@@ -29,6 +32,18 @@ def test_regression_registry_models_build_and_forward(identity):
     target = torch.tensor([0.0, 1.0, 2.0, 3.0])
     model.fit(features, target)
     assert model(features).shape == (4, 1)
+
+
+def test_the_candidates_are_the_same_from_any_folder(tmp_path, monkeypatch):
+    def candidate_ids(folder):
+        monkeypatch.chdir(folder)
+        meta = {"n_samples": 150, "n_features": 4, "n_numeric": 4, "n_categorical": 0}
+        return [
+            candidate.candidate_id
+            for candidate in generate_candidate_universe(meta, "classification")
+        ]
+
+    assert candidate_ids(tmp_path) == candidate_ids(Path(__file__).resolve().parents[2])
 
 
 def test_unknown_registry_model_fails():

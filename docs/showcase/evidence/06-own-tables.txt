@@ -1,0 +1,68 @@
+(run in a fresh copy of 6a7aecd; lines that start with [INFO] or [WARN] and the title lines are left out)
+(tables/people.csv: 200 made up people with 45 different ages, one of them with an age that no other has.
+ tables/passed.csv: 100 made up exams, passed is 0.0 or 1.0)
+
+1. A number that looks like a set of classes
+$ python main.py --autopilot tables/people.csv --label age
+The search could not run. Every classification class needs at least two rows for a stratified test split. If 'age' is a number to estimate, use --task regression.
+exit code: 2
+
+$ python main.py --autopilot tables/people.csv --label age --task regression
+Task: regression
+Best model: ridge, preprocessing: median_standard
+Tried: 18 of 18 candidates
+Cross validation: 0.9839 r2
+Untouched test: 0.9810 (40 rows)
+Learned order: not used (no notes from earlier runs yet)
+Saved pipeline: saved_models/people_best_pipeline
+Report: experiments/reports/people_20261227_083540.md
+Predict new rows: python main.py --predict saved_models/people_best_pipeline --input new_rows.csv
+exit code: 0
+
+2. Labels stored as 0.0 and 1.0 are two classes
+$ python main.py --autopilot tables/passed.csv --label passed --target 0.9
+Task: classification (guessed from the target column; set it with --task)
+Best model: logreg, preprocessing: median_standard
+Tried: 1 of 14 candidates
+Cross validation: 0.9746 f1_macro
+Untouched test: 1.0000 (20 rows)
+Target 0.9 reached
+Learned order: not used (too few notes from earlier runs on this task and metric yet; Meta-model retraining disabled: Not enough compatible validated history for meta-learning: need at least 20 rows after task/metric filtering, got 5)
+Saved pipeline: saved_models/passed_best_pipeline
+Report: experiments/reports/passed_20261227_083547.md
+Predict new rows: python main.py --predict saved_models/passed_best_pipeline --input new_rows.csv
+exit code: 0
+
+3. A score that does not fit the task
+$ python main.py --autopilot examples/data/iris.csv --label species --metric rmse
+The search could not run. rmse is a regression metric and this target is classification. Change --metric or set --task.
+exit code: 2
+
+4. Options that belong together
+$ python main.py --label species
+Nothing to run: add --autopilot and a CSV file, or --predict.
+exit code: 2
+
+$ python main.py --predict saved_models/passed_best_pipeline
+--predict needs the new rows: add --input and a CSV file.
+exit code: 2
+
+5. The history file is empty: the report is written, and the file is left as it is
+$ cp experiments/meta_train.csv meta_train_copy.csv
+$ : > experiments/meta_train.csv
+$ python main.py --autopilot examples/data/iris.csv --label species
+Task: classification (guessed from the target column; set it with --task)
+Best model: svm_clf, preprocessing: median_standard
+Tried: 14 of 14 candidates
+Cross validation: 0.9666 f1_macro
+Untouched test: 0.9666 (30 rows)
+Learned order: not used (too few notes from earlier runs on this task and metric yet; Meta-model retraining disabled: The history file experiments/meta_train.csv cannot be read as a CSV (No columns to parse from file). Move it away and the next run starts a new one.)
+Saved pipeline: saved_models/iris_best_pipeline
+Report: experiments/reports/iris_20261227_083615.md
+Predict new rows: python main.py --predict saved_models/iris_best_pipeline --input new_rows.csv
+exit code: 0
+
+$ ls experiments/reports/iris_*.md | wc -l
+       1
+$ wc -c < experiments/meta_train.csv
+       0
