@@ -1,0 +1,121 @@
+Recorded on 2026-12-30. Each command ran in a new empty folder, so there were no notes from earlier runs.
+The four tables are those of the demo (scripts/demo.py). They ship with scikit-learn and are not in the
+notes of the benchmark. They were written as CSV files with the column "target" as the one to predict.
+Only some lines of each output are kept.
+The builder of the option chose the first three before the first run, because they are small. How the
+learned order does on them in the demo was known by then (08-demo.txt). digits was left out because its
+runs are longer. It was added after the results of the three were known, and after a check by somebody
+else had found a lower score there. With --ordering meta and with --exhaustive digits was not run.
+Four tables chosen in this way give a count and not a rate.
+
+$ python main.py --autopilot breast_cancer.csv --label target --max-candidates 5
+Best model: logreg, preprocessing: median_standard
+Tried: 5 of 14 candidates
+Cross validation: 0.9717 f1_macro
+Untouched test: 0.9619 (114 rows)
+Learned order: not used (no notes from earlier runs yet)
+exit code: 0, 20 s
+
+$ python main.py --autopilot breast_cancer.csv --label target --max-candidates 5 --benchmark-notes
+Best model: logreg, preprocessing: knn_standard
+Tried: 5 of 14 candidates
+Cross validation: 0.9717 f1_macro
+Untouched test: 0.9619 (114 rows)
+Learned order: used, from the notes on the 8 classification tables of the benchmark
+exit code: 0, 25 s
+
+$ python main.py --autopilot breast_cancer.csv --label target --max-candidates 5 --benchmark-notes --ordering meta
+Best model: logreg, preprocessing: knn_standard
+Tried: 5 of 14 candidates
+Cross validation: 0.9717 f1_macro
+Untouched test: 0.9619 (114 rows)
+Learned order: used, from the notes on the 8 classification tables of the benchmark
+exit code: 0, 22 s
+
+$ python main.py --autopilot breast_cancer.csv --label target --exhaustive
+Best model: logreg, preprocessing: median_standard
+Tried: 14 of 14 candidates
+Cross validation: 0.9717 f1_macro
+Untouched test: 0.9619 (114 rows)
+Learned order: not used (no notes from earlier runs yet)
+exit code: 0, 55 s
+
+$ python main.py --autopilot wine.csv --label target --max-candidates 5
+Best model: svm_clf, preprocessing: median_standard
+Tried: 5 of 14 candidates
+Cross validation: 0.9929 f1_macro
+Untouched test: 0.9710 (36 rows)
+Learned order: not used (no notes from earlier runs yet)
+exit code: 0, 12 s
+
+$ python main.py --autopilot wine.csv --label target --max-candidates 5 --benchmark-notes
+Best model: rf, preprocessing: knn_standard
+Tried: 5 of 14 candidates
+Cross validation: 0.9791 f1_macro
+Untouched test: 1.0000 (36 rows)
+Learned order: used, from the notes on the 8 classification tables of the benchmark
+exit code: 0, 13 s
+
+$ python main.py --autopilot wine.csv --label target --max-candidates 5 --benchmark-notes --ordering meta
+Best model: rf, preprocessing: knn_standard
+Tried: 5 of 14 candidates
+Cross validation: 0.9791 f1_macro
+Untouched test: 1.0000 (36 rows)
+Learned order: used, from the notes on the 8 classification tables of the benchmark
+exit code: 0, 13 s
+
+$ python main.py --autopilot wine.csv --label target --exhaustive
+Best model: svm_clf, preprocessing: median_standard
+Tried: 14 of 14 candidates
+Cross validation: 0.9929 f1_macro
+Untouched test: 0.9710 (36 rows)
+Learned order: not used (no notes from earlier runs yet)
+exit code: 0, 27 s
+
+$ python main.py --autopilot diabetes.csv --label target --task regression --max-candidates 5
+Best model: ridge, preprocessing: median_standard
+Tried: 5 of 18 candidates
+Cross validation: 0.4714 r2
+Untouched test: 0.4541 (89 rows)
+Learned order: not used (no notes from earlier runs yet)
+exit code: 0, 25 s
+
+$ python main.py --autopilot diabetes.csv --label target --task regression --max-candidates 5 --benchmark-notes
+Best model: rf_reg, preprocessing: median_standard
+Tried: 5 of 18 candidates
+Cross validation: 0.3817 r2
+Untouched test: 0.4260 (89 rows)
+Learned order: used, from the notes on the 7 regression tables of the benchmark
+exit code: 0, 12 s
+
+$ python main.py --autopilot diabetes.csv --label target --task regression --max-candidates 5 --benchmark-notes --ordering meta
+Best model: rf_reg, preprocessing: median_standard
+Tried: 5 of 18 candidates
+Cross validation: 0.3817 r2
+Untouched test: 0.4260 (89 rows)
+Learned order: used, from the notes on the 7 regression tables of the benchmark
+exit code: 0, 12 s
+
+$ python main.py --autopilot diabetes.csv --label target --task regression --exhaustive
+Best model: ridge, preprocessing: median_standard
+Tried: 18 of 18 candidates
+Cross validation: 0.4714 r2
+Untouched test: 0.4541 (89 rows)
+Learned order: not used (no notes from earlier runs yet)
+exit code: 0, 46 s
+
+$ python main.py --autopilot digits.csv --label target --max-candidates 5
+Best model: svm_clf, preprocessing: median_standard
+Tried: 5 of 42 candidates
+Cross validation: 0.9826 f1_macro
+Untouched test: 0.9748 (360 rows)
+Learned order: not used (no notes from earlier runs yet)
+exit code: 0, 90 s
+
+$ python main.py --autopilot digits.csv --label target --max-candidates 5 --benchmark-notes
+Best model: rf, preprocessing: median_minmax
+Tried: 5 of 42 candidates
+Cross validation: 0.9735 f1_macro
+Untouched test: 0.9689 (360 rows)
+Learned order: used, from the notes on the 8 classification tables of the benchmark
+exit code: 0, 73 s

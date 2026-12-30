@@ -1,59 +1,30 @@
 # MetaLearnML
 
-An AutoML engine for tables that tests one question: can results on other datasets tell you which model pipeline to try first?
+A study with its code: can results on other tables tell you which recipe to try first on a new one? A
+recipe is one way to clean a table plus one prediction method.
 
-## In plain words
+**The rule for claiming a faster search was not met.** On 15 OpenML datasets with three seeds each (run
+`balanced-15-v1`), the median saving in tests of the default order against a random order was 0.0%, with a
+95% interval from 0.0% to 50.0% ([report](benchmarks/reports/benchmark.md)). No saving is claimed.
 
-**What it is.** A tool that takes a table, such as a spreadsheet saved as CSV, and finds a
-way to predict one of its columns. It tests many recipes, picks the best and saves it for
-use on new rows. A recipe is one way to clean the numbers plus one prediction method. It
-also keeps notes on past tables and uses them to guess which recipes to try first. The notes
-start empty, so they can play a part from the second run on.
+- **The notes from other tables help a little.** An order learned from the other datasets agrees with
+  the measured order better than chance: the median rank correlation is 0.568, against 0.022 for a
+  random order.
+- **A learned model is not needed for that.** A plain average of the results on the other datasets needed
+  fewer tests than the learned order on 5 of the 15 datasets, the same number on 9 and more on 1. This was
+  added after the results were known, so it is a hint and not a proof
+  ([recorded run](docs/showcase/evidence/07-baseline.txt)).
+- **There is little to shorten.** The stored times to fit and score every recipe add up to 57 seconds for
+  the median dataset, and to more than 5 minutes on 4 of the 15
+  ([recorded run](docs/showcase/evidence/12-study.txt), part e).
 
-**Why it exists.** Think of an analyst who gets a new table every week. No recipe is best for
-every table, so she tests dozens each time, and each test makes her wait. She has done this
-on many tables before. Can those old results tell her where to start?
+The [study](docs/STUDY.md) has the data, the commands, every result with its file and line, the limits,
+what would change the conclusion, and what other tools do. This page gives the finding in short and then
+describes the tool that made the measurements.
 
-**How it helps.** She gives one command, a file and a column name. She gets the winning
-recipe, a score on rows the search never saw, the score of always guessing the same answer to
-compare it with, and a saved model. A second command fills in that column for new rows. The
-answer to her question is honest too: so far the notes do not save tests reliably. In the demo
-they led to the best recipe sooner than a random order on 1 of 4 tables
-([recorded run](docs/showcase/evidence/08-demo.txt)). On the 15 tables of the larger test, simply
-starting with what did best on average elsewhere needed no more tests than the learned order on 14
-([recorded run](docs/showcase/evidence/07-baseline.txt)).
+## The finding
 
-See the [demo page](docs/showcase/index.html), or run the demo after `make setup`:
-
-```bash
-make demo
-```
-
-It needs no key and no download, shows its progress and checks its own claims at the end. In the
-[recorded run](docs/showcase/evidence/08-demo.txt) the first three tables took 14 seconds together and
-the last one 173 seconds. How long the last one takes depends on what else the computer does: another
-run needed [almost 18 minutes](docs/showcase/evidence/01-demo-rerun.txt).
-
-**What is still open.** The saving is not proven, and the everyday command starts without
-notes. The demo page lists what the tool does not do yet and what the owner has to decide or
-check next. Open the page in a browser from a copy of the project.
-
-## In technical terms
-
-**Why:** trying every candidate pipeline on a new table costs many full cross validation runs.
-
-**Result:** on 15 OpenML datasets with 3 seeds, an order learned only from the other datasets reached a median Spearman rank correlation of 0.568 with the measured order, against 0.022 for random order. The default order of the engine reached 0.407. **The criterion for claiming a search speedup was not met.** [Benchmark report](benchmarks/reports/benchmark.md)
-
-**State:** first commit 11/2025, not deployed.
-
-**Run it** from a clone of this repository (Python 3.11). The first run has no stored history, so it does not use the learned order.
-
-```bash
-make setup && source .venv/bin/activate
-python main.py --autopilot examples/data/iris.csv --label species
-```
-
-## Evidence
+### The benchmark
 
 The published `balanced-15-v1` benchmark covers eight classification and seven
 regression OpenML tasks, three outer seeds, five inner folds, and 28–36 candidate
@@ -78,7 +49,7 @@ so the criterion for claiming a speedup is not met.
 The values in both tables come from the committed [benchmark report](benchmarks/reports/benchmark.md)
 and [aggregate summary](benchmarks/results/aggregate_summary.json).
 
-## Added after the benchmark (exploratory)
+### Added after the benchmark (exploratory)
 
 The benchmark compares the learned order with a random one. A fairer opponent is a plain average
 order: try first what did best on average on the other datasets. It learns nothing. This
@@ -104,10 +75,66 @@ What it means:
 
 - The learned order shows no gain over the plain average. Against the learned order alone, the
   average order needs fewer tests on 5 datasets, the same number on 9 and more on 1.
+- The budgets of the benchmark are coarse (1, 3, 5, 7 or 9, 10 and so on). An exploratory count in the
+  recorded run ([12-study.txt](docs/showcase/evidence/12-study.txt)), made after the results were known,
+  goes test by test. It is no result of this project, and no saving is claimed from it. There the average
+  order is ahead of a random order on 14 of the 15 datasets and the learned order on 13. On 7 datasets a
+  random order needs fewer than 2 tests, so there no order can gain a whole test. Against the learned
+  order the average order needs fewer tests on 5 datasets, the same number on 8 and more on 2. The
+  benchmark did not store the exact places of the learned order, so
+  `python scripts/baseline_replay.py --study` builds that order again from the stored rows, in about
+  half a minute, and checks it against the 45 published rank correlations.
 - On six of the 15 datasets a random order has a good enough recipe at the first test, so there no
   order can save anything at these budgets.
+- On four tables outside the 15, the learned order led to the best recipe sooner than a random order on
+  1 ([recorded run](docs/showcase/evidence/08-demo.txt)).
 
 Whether the engine should use the average order is an open decision. It does not use it today.
+
+## The tool in plain words
+
+**What it is.** A tool that takes a table, such as a spreadsheet saved as CSV, and finds a
+way to predict one of its columns. It tests many recipes, picks the best and saves it for
+use on new rows. A recipe is one way to clean the numbers plus one prediction method. It
+also keeps notes on past tables and uses them to guess which recipes to try first. The notes
+start empty, so they can play a part from the second run on.
+
+**Why it exists.** Think of an analyst who gets a new table every week. No recipe is best for
+every table, so she tests dozens each time, and each test makes her wait. She has done this
+on many tables before. Can those old results tell her where to start?
+
+**How it helps.** She gives one command, a file and a column name. She gets the winning
+recipe, a score on rows the search never saw, the score of always guessing the same answer to
+compare it with, and a saved model. A second command fills in that column for new rows. The
+answer to her question stands at the top of this page: so far the notes do not save tests reliably.
+
+See the [demo page](docs/showcase/index.html), or run the demo after `make setup`:
+
+```bash
+make demo
+```
+
+It needs no key and no download, shows its progress and checks its own claims at the end. In the
+[recorded run](docs/showcase/evidence/08-demo.txt) the first three tables took 14 seconds together and
+the last one 173 seconds. How long the last one takes depends on what else the computer does: another
+run needed [almost 18 minutes](docs/showcase/evidence/01-demo-rerun.txt).
+
+**What is still open.** The everyday command starts without notes, unless you ask for the
+[stored ones](#quick-start). The demo page lists what the tool does not do yet and what the owner
+has to decide or check next. Open the page in a browser from a copy of the project.
+
+## The tool in technical terms
+
+**What it is:** an AutoML engine for tables. **Why:** trying every candidate pipeline on a new table costs many full cross validation runs. **Result:** see [the finding](#the-finding).
+
+**State:** first commit 11/2025, not deployed.
+
+**Run it** from a clone of this repository (Python 3.11). The first run has no stored history, so it does not use the learned order.
+
+```bash
+make setup && source .venv/bin/activate
+python main.py --autopilot examples/data/iris.csv --label species
+```
 
 ## Supported scope
 
@@ -168,7 +195,12 @@ python main.py --autopilot /path/to/table.csv --label target
 ```
 
 The defaults reserve 20% for untouched testing, select with five fold cross validation and
-use seed 42. The default order is proxy plus meta. On a fresh clone there is no stored
+use seed 42. The default order is proxy plus meta. By rank correlation it is weaker than the learned
+order alone (0.407 against 0.568), because the quick trial of the cleaning steps is hardly better than
+chance (0.029). By the tests needed it is not: against the learned order it needs fewer on 2 of the 15
+datasets, the same number on 12 and more on 1
+([recorded run](docs/showcase/evidence/12-study.txt), part f). `--ordering meta` leaves the quick trial
+out. Which of the two should be the default is an open decision. On a fresh clone there is no stored
 history, so the first run falls back to an order without the learned part. The learned order
 starts once at least 20 compatible history rows exist. Rows from the same table count too, so
 a second run on iris learns from the first iris run and not from other datasets. Useful
@@ -186,6 +218,27 @@ python main.py \
   --no-use-meta-learning \
   --max-candidates 10
 ```
+
+`--benchmark-notes` orders the recipes with the stored notes of the benchmark, also on the first
+run. A run uses the notes on the 8 classification or the 7 regression tables, whichever fits its
+task. An order only matters when some recipes stay untested, and by default a search with 20 recipes
+or fewer tests them all. So set a limit with it:
+
+```bash
+python main.py --autopilot /path/to/table.csv --label target --benchmark-notes --max-candidates 5
+```
+
+**It can end with a weaker winner.** On the four tables of the demo, which are not in the notes,
+five tests with this option were compared with five tests without any notes. The winner had the same
+score on one and a lower one on three: 0.9791 against 0.9929 macro F1 on `wine`, 0.3817 against
+0.4714 R² on `diabetes` and 0.9735 against 0.9826 macro F1 on `digits`, all by cross validation
+([recorded run](docs/showcase/evidence/13-benchmark-notes.txt)). The builder of the option chose the
+first three before the first run, because they are small. `digits` was added after their results
+were known. Four tables give a count and not a rate, but they are no reason to use the option, so it
+is off by default. The stored notes hold results for the two default metrics alone. The bundled iris
+sample is one of the 15 tables, so there the order already knows the answer, and the output says so.
+It looks at the file name alone: a benchmark table under another name is not noticed, and another
+table with such a name is.
 
 Use `--exhaustive` to bypass candidate budgets and target-based stopping. `python main.py`
 without arguments lists every option.
@@ -428,6 +481,17 @@ objective rather than by a natural metric whose direction may differ.
 
 - Evidence applies only to the named 15-dataset suite, three outer seeds, and the fixed
   28–36-pipeline universe; it does not establish global model optimality.
+- Fifteen datasets are few. On six of them a random order has a good enough recipe at the first test,
+  and at the test budgets every interval reaches zero. The same question could be asked of a public
+  store of results without fitting a recipe. [TabArena](https://github.com/autogluon/tabarena) lists
+  its results per method at under 1 MB; its README names no licence for them (read on 2026-12-30).
+  Nothing was downloaded.
+- Nobody can check that the rule for claiming a speedup was set before the results were known. The
+  rule, the code and the results entered git in one commit (`2fca9e3`, 2026-08-20).
+- The recipes are few and plain: one fixed setting for each of 7 classification or 9 regression
+  models, from scikit-learn and small PyTorch networks. There is no LightGBM, XGBoost, CatBoost or
+  pretrained table model. Whether a tool that has them finds a better model for your table was not
+  measured here.
 - The published method runtime plot uses measured fold times with replay-equivalent
   ordering overhead. A separately controlled cold wall-clock study remains future work.
 - On the dataset `micro-mass` the default order lost quality at 10 runs: macro F1 0.797

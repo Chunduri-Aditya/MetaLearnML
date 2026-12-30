@@ -200,6 +200,12 @@ numbers of tests at which the larger test looked at the result, such as 1, 3, 5 
 <p>Overall the plain average did no worse than the learned order: it needed fewer tests on 5 tables, the same number on 9 and
 more on 1. So the learning has not shown a gain over a simple average. On six of the 15 tables a random
 order meets a good enough recipe at the first test already, and no order can save anything there.</p>
+<p>An exploratory count in the recorded run (<a href="evidence/12-study.txt">evidence/12-study.txt</a>), made after the
+results were known, goes test by test and not by fixed budgets. It is no result of this project, and no saving is claimed
+from it. There the average order is ahead of a random order on 14 of the 15 tables and the learned order on 13. On 7
+tables a random order needs fewer than two tests, so there no order can gain a whole test. Against the learned order the
+average order needed fewer tests on 5 tables, the same number on 8 and more on 2. The exact places of the learned order
+were not stored, so they were built again from the stored results.</p>
 
 <h3>The everyday command</h3>
 <p>This is how you use it on a table of your own. Here it runs on a small sample of 150 iris flowers that comes with
@@ -263,8 +269,11 @@ end of each row. The cells would land in the wrong columns, and the answers coul
 <ul>
   <li><strong>It does not save tests reliably.</strong> See the numbers above.</li>
   <li><strong>The everyday command starts without notes.</strong> On a fresh copy it prints “Learned order: not used”.
-  It writes its own notes in the first run and can use them from the second run on. Only the demo reads the notes on the
-  15 tables.</li>
+  It writes its own notes in the first run and can use them from the second run on. With
+  <code>--benchmark-notes</code> it uses the notes on the 8 classification or the 7 regression
+  tables of the larger test instead. On the four tables of the demo that was no
+  better with five tests: the same score on one and a lower one on three
+  (<a href="evidence/13-benchmark-notes.txt">evidence/13-benchmark-notes.txt</a>).</li>
   <li><strong>The learning has not beaten a simple average.</strong> See “Does the learning add anything?” above.</li>
   <li><strong>It needs more notes.</strong> A script that should collect results from more public tables exists, but its list
   of tables is still empty.</li>
@@ -286,8 +295,9 @@ end of each row. The cells would land in the wrong columns, and the answers coul
 works without them.</p>
 <h3>To decide</h3>
 <ul>
-  <li><strong>Notes from the start or not.</strong> The everyday command could begin with the notes on the 15 tables. It
-  would then use the learned order at once. But that order has not been shown to save tests.</li>
+  <li><strong>Notes from the start or not.</strong> The everyday command could begin with the notes on the 15 tables without
+  being asked. It would then use the learned order at once. But that order has not been shown to save tests, so today it
+  is only an option.</li>
   <li><strong>The average order as the standard or not.</strong> The tool could start with what did best on average when it
   has too few notes, or always. The hint above speaks for it, but it was found after the test and not planned
   before it. A fresh test should confirm it first.</li>

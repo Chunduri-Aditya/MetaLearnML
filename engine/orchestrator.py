@@ -33,6 +33,10 @@ from engine.search import SearchOptions, prepare_search_data, run_ranked_search
 from models.model_zoo import MODEL_REGISTRY
 from utils.datasets import load_raw_tabular_dataset
 
+BENCHMARK_NOTES = (
+    Path(__file__).resolve().parents[1] / "benchmarks" / "results" / "meta_history_v2.csv"
+)
+
 
 def _safe_name(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", value).strip("_") or "dataset"
@@ -182,6 +186,31 @@ def _history_records(
     return records
 
 
+def _rank_from_benchmark(task_type: str, metric_name: str, dataset_name: str) -> tuple[str, str]:
+    """Fit a ranker on the committed notes of the benchmark, which are only read.
+
+    Returns the file of the ranker and a name for the notes it learned from.
+    """
+    notes = pd.read_csv(BENCHMARK_NOTES)
+    notes = notes[(notes["task_type"] == task_type) & (notes["metric_name"] == metric_name)]
+    if notes.empty:
+        raise ValueError(
+            f"The notes of the benchmark hold no {metric_name} results, only f1_macro for "
+            "classification and r2 for regression. Leave out --metric or --benchmark-notes."
+        )
+    tables = set(notes["dataset_id"])
+    if dataset_name in tables:
+        print(
+            f"[WARN] A table named '{dataset_name}' is already in the notes. If it is this table, "
+            "the order knows its results, and says nothing about a new table."
+        )
+    learner = MetaLearner(task_type=task_type, metric_name=metric_name)
+    learner.train(notes)
+    path = f"experiments/meta_model_benchmark_{task_type}_{metric_name}.pkl"
+    learner.save(path)
+    return path, f"the notes on the {len(tables)} {task_type} tables of the benchmark"
+
+
 def _naive_score(prepared, task_type: str, metric: MetricSpec) -> float:
     """Score one answer for every test row: the most common class or the mean in development."""
     if task_type == "regression":
@@ -315,7 +344,11 @@ def run_automl(config: AutoMLConfig) -> dict[str, Any]:
             "Add rows, lower --cv-folds, or use --metric rmse."
         )
     dataset_name = raw["dataset_name"]
+    ranker, notes_source = None, "earlier runs"
+    if config.benchmark_notes:
+        ranker, notes_source = _rank_from_benchmark(task_type, metric_name, dataset_name)
     options = SearchOptions(
+        meta_model_path=ranker,
         ordering_mode=config.ordering_mode,
         max_candidates=config.max_candidates,
         top_k_preprocessing=config.top_k_preprocessing,
@@ -434,6 +467,7 @@ def run_automl(config: AutoMLConfig) -> dict[str, Any]:
             "naive_score": naive_score,
             "learned_order_used": bool(search_result.predicted_scores),
             "learned_order_reason": search_result.meta_ranking_reason,
+            **({"learned_order_source": notes_source} if config.benchmark_notes else {}),
             "target_metric": config.target_metric,
             "target_reached": search_result.reached_target if has_target else None,
             "failure_reasons": failure_reasons,
@@ -458,4 +492,5 @@ def run_automl(config: AutoMLConfig) -> dict[str, Any]:
         "generalization_gap": search_result.generalization_gap,
         "bundle_path": search_result.bundle_path,
         "history_summary": history_summary,
+        "notes_source": notes_source,
     }

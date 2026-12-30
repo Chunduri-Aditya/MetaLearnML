@@ -321,3 +321,91 @@ def test_input_without_predict_is_refused(tmp_path):
     completed = _main(tmp_path, "--input", "rows.csv")
     assert completed.returncode == 2
     assert "--predict" in completed.stderr
+
+
+NOTES = REPO / "benchmarks" / "results" / "meta_history_v2.csv"
+
+
+@pytest.fixture
+def orders(tmp_path) -> tuple[str, ...]:
+    """A small table that is not one of the benchmark, and the quick search on it."""
+    rows = "".join(f"{i % 7},{(i * 5) % 11},{'yes' if i % 7 > 3 else 'no'}\n" for i in range(60))
+    (tmp_path / "orders.csv").write_text(f"visits,items,label\n{rows}")
+    return ("--autopilot", "orders.csv", "--label", "label", "--cv-folds", "2")
+
+
+def test_a_first_run_can_use_the_notes_of_the_benchmark(tmp_path, orders):
+    before = NOTES.read_bytes()
+
+    completed = _main(tmp_path, *orders, "--benchmark-notes", "--max-candidates", "2")
+
+    assert completed.returncode == 0, completed.stdout[-2000:] + completed.stderr[-2000:]
+    used = "Learned order: used, from the notes on the 8 classification tables of the benchmark"
+    # Behind it stands why the own notes, 4 rows so far, cannot be used the next time.
+    assert used in completed.stdout
+    assert "Tried: 2 of 14 candidates\n" in completed.stdout
+    assert "Every recipe was tested" not in completed.stdout
+    assert "already in the notes" not in completed.stdout
+    (report,) = (tmp_path / "experiments" / "reports").glob("*.md")
+    assert f"- {used}" in report.read_text()
+    # The run writes its own notes as always, and leaves the committed ones alone.
+    own = pd.read_csv(tmp_path / "experiments" / "meta_train.csv")
+    assert set(own["dataset_name"]) == {"orders"}
+    assert NOTES.read_bytes() == before
+
+
+def test_the_output_says_when_the_order_could_not_leave_a_test_out(tmp_path, orders):
+    completed = _main(tmp_path, *orders, "--benchmark-notes", "--ordering", "meta")
+    assert completed.returncode == 0, completed.stdout[-2000:] + completed.stderr[-2000:]
+    assert "Tried: 14 of 14 candidates\n" in completed.stdout
+    assert (
+        "Every recipe was tested, so the order left no test out. "
+        "It can do that with --max-candidates below 14.\n"
+    ) in completed.stdout
+
+
+def test_a_table_with_the_name_of_a_benchmark_table_is_named(tmp_path):
+    completed = _main(
+        tmp_path,
+        *("--autopilot", str(SAMPLE_CSV), "--label", "species", "--cv-folds", "2"),
+        *("--benchmark-notes", "--max-candidates", "1"),
+    )
+    assert completed.returncode == 0, completed.stdout[-2000:] + completed.stderr[-2000:]
+    assert "[WARN] A table named 'iris' is already in the notes" in completed.stdout
+
+
+@pytest.mark.parametrize(
+    ("options", "reason"),
+    [
+        (("--ordering", "random"), "needs an order that uses notes"),
+        (("--no-use-meta-learning",), "needs an order that uses notes"),
+        (("--metric", "accuracy"), "hold no accuracy results"),
+    ],
+    ids=["random order", "notes switched off", "metric without notes"],
+)
+def test_the_notes_of_the_benchmark_are_refused_where_they_cannot_be_used(
+    tmp_path, orders, options, reason
+):
+    completed = _main(tmp_path, *orders, "--benchmark-notes", *options)
+    assert completed.returncode == 2
+    assert reason in completed.stderr
+    assert "Traceback" not in completed.stderr
+    assert not (tmp_path / "experiments" / "results.csv").exists()
+
+
+def test_the_help_says_which_of_the_benchmark_tables_a_run_uses(tmp_path):
+    printed = " ".join(_main(tmp_path).stdout.split())
+    assert "the 8 classification or the 7 regression tables of the benchmark" in printed
+    assert "the 15 benchmark tables" not in printed
+
+
+def test_a_benchmark_table_under_another_name_is_not_named(tmp_path):
+    """The README says that the warning looks at the file name alone."""
+    shutil.copy(SAMPLE_CSV, tmp_path / "flowers.csv")
+    completed = _main(
+        tmp_path,
+        *("--autopilot", "flowers.csv", "--label", "species", "--cv-folds", "2"),
+        *("--benchmark-notes", "--max-candidates", "1"),
+    )
+    assert completed.returncode == 0, completed.stdout[-2000:] + completed.stderr[-2000:]
+    assert "already in the notes" not in completed.stdout

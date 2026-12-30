@@ -36,6 +36,7 @@ class AutoMLConfig:
     use_proxy_ranking: bool = True
     ordering_mode: Literal["registry", "random", "proxy", "meta", "proxy_meta"] | None = None
     exhaustive: bool = False
+    benchmark_notes: bool = False  # Order with the stored notes, 8 or 7 tables per task
 
     # Training Configuration
     test_ratio: float = 0.2
@@ -93,6 +94,11 @@ class AutoMLConfig:
                 self.ordering_mode = "meta"
             else:
                 self.ordering_mode = "registry"
+        if self.benchmark_notes and self.ordering_mode not in {"meta", "proxy_meta"}:
+            raise ValueError(
+                "--benchmark-notes needs an order that uses notes, and "
+                f"{self.ordering_mode} uses none. Use --ordering meta or proxy_meta."
+            )
 
         # Normalize device
         if self.device == "auto":

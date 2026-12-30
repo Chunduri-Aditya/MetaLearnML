@@ -81,6 +81,13 @@ if __name__ == "__main__":
         default=True,
         help="Enable learned candidate ranking",
     )
+    parser.add_argument(
+        "--benchmark-notes",
+        action="store_true",
+        help="Order the recipes with the stored notes on the 8 classification or the 7 regression "
+        "tables of the benchmark and not with those of your own runs. It matters only when --max-candidates is below the number of "
+        "recipes, and it can then end with a weaker winner (see the README)",
+    )
     parser.add_argument("--exhaustive", action="store_true", help="Evaluate the full universe")
     parser.add_argument("--n-jobs", type=int, default=1, help="Parallel candidate workers")
 
@@ -129,6 +136,7 @@ if __name__ == "__main__":
                 use_proxy_ranking=args.use_proxy,
                 ordering_mode=args.ordering,
                 exhaustive=args.exhaustive,
+                benchmark_notes=args.benchmark_notes,
                 test_ratio=args.test_ratio,
                 cv_folds=args.cv_folds,
                 cv_repeats=args.cv_repeats,
@@ -157,9 +165,18 @@ if __name__ == "__main__":
             print(f"Target {args.target} {'reached' if search.reached_target else 'not reached'}")
         reason = search.meta_ranking_reason
         if search.predicted_scores:
-            print("Learned order: used, from earlier runs" + (f". {reason}" if reason else ""))
+            print(
+                f"Learned order: used, from {result['notes_source']}"
+                + (f". {reason}" if reason else "")
+            )
         else:
             print(f"Learned order: not used ({reason or 'switched off'})")
+        total = len(search.proposed_ranking)
+        if args.benchmark_notes and len(result["all_results"]) == total:
+            print(
+                "Every recipe was tested, so the order left no test out. "
+                f"It can do that with --max-candidates below {total}."
+            )
         print(f"Saved pipeline: {result['bundle_path']}")
         print(f"Report: {result['report_paths']['markdown']}")
         command = ["python", sys.argv[0], "--predict", result["bundle_path"]]

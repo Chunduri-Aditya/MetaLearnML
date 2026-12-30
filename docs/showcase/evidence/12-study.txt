@@ -1,0 +1,84 @@
+$ .venv/bin/python scripts/baseline_replay.py --study
+Added after the benchmark, exploratory, not the pre-set criterion.
+Average order: the recipes in the order of their average result on the other datasets.
+It uses the stored rows only. No model is trained and no recipe is run.
+
+Tests until a recipe is good enough (regret at most 0.05), median of 3 seeds
+(a) counted at the test budgets of the benchmark, (b) counted exactly
+                           (a)                                     (b)
+dataset                average    meta  proxy_meta  random     average  random
+abalone                      1       1           1       3           1     1.4
+adult                        3       5           5       3           3     3.2
+bioresponse                  1       5           3       5           1     9.7
+colleges                     1       1           1       1           1     1.0
+credit-g                     3       7           7       5           3     7.2
+dresses-sales               10      10          14      14           9    14.5
+elevators                    1       1           1       1           1     1.2
+eucalyptus                   3       1           1       3           3     5.8
+house-prices-nominal         1       1           1       1           1     1.4
+iris                         1       1           1       1           1     1.7
+micro-mass                  28      28          14      28          28    14.5
+phoneme                      1       3           3       5           1     5.8
+quake                        1       1           1       1           1     1.3
+sensory                      1       1           1       1           1     1.5
+wine-quality                 1       3           3       9           1     7.4
+
+datasets where it needs              fewer  same  more median saving   95% interval
+(a) at the test budgets, against random order
+  average order                          6     9     0          0.0%   0.0% to 66.7%
+  learned order (meta)                   5     8     2          0.0%   0.0% to 40.0%
+  default order (proxy_meta)             6     7     2          0.0%   0.0% to 50.0%
+(b) exact, against random order (no exact places are stored for the learned orders)
+  average order                         14     0     1         32.4%   13.5% to 58.6%
+  The place of a random order is an average, so a saving can be less than one whole test.
+(a) average order against the learned ones
+  against meta                           5     9     1          0.0%   0.0% to 57.1%
+  against proxy_meta                     6     7     2          0.0%   0.0% to 57.1%
+
+Self check: OK, the line of proxy_meta matches benchmarks/results/aggregate_summary.json
+
+For docs/STUDY.md. Made after the results were known, exploratory. It counts tests and
+not time, and it is no ground to claim a saving.
+
+(c) exact, with the learned order (meta) built again from the stored rows
+The ranker is fitted once per dataset, without the rows of that dataset.
+Check of the rebuilt learned order: OK, the largest difference to the 45 published rank correlations is 0.000000
+dataset                average    meta  random
+abalone                      1       1     1.4
+adult                        3       5     3.2
+bioresponse                  1       4     9.7
+colleges                     1       1     1.0
+credit-g                     3       7     7.2
+dresses-sales                9       9    14.5
+elevators                    1       1     1.2
+eucalyptus                   3       1     5.8
+house-prices-nominal         1       1     1.4
+iris                         1       1     1.7
+micro-mass                  28      16    14.5
+phoneme                      1       2     5.8
+quake                        1       1     1.3
+sensory                      1       1     1.5
+wine-quality                 1       2     7.4
+
+datasets where it needs              fewer  same  more median saving   95% interval
+  average order against random          14     0     1         32.4%   13.5% to 58.6%
+  learned order against random          13     0     2         29.7%   3.4% to 41.4%
+  average order against learned          5     8     2          0.0%   0.0% to 50.0%
+  On 7 datasets a random order needs fewer than 2 tests on average, so there an order gains less than one.
+
+(d) rank correlation with the measured order, median (1 is the same order, 0 no relation)
+  average order 0.658, median of 45 runs
+  learned order (meta) 0.568, as published
+  default order (proxy_meta) 0.407, as published
+  quick trial alone (proxy) 0.029, as published
+  random order 0.022, as published
+  average minus learned: higher on 8 of 15 datasets, 95% interval of the median difference -0.139 to 0.120
+
+(e) stored time to fit and score every recipe of a dataset, as if one ran after the other
+Taken while up to four recipes ran side by side, so alone a recipe may be faster.
+  median of 15 datasets 57 s, smallest 4 s, largest 1,686 s, more than 5 minutes on 4
+  all 45 runs of the benchmark together 3.2 hours
+
+(f) the default order against the learned order alone, at the test budgets of (a)
+  default order against learned          2    12     1          0.0%   0.0% to 0.0%
+exit code: 0

@@ -120,7 +120,8 @@ def generate_json_report(
 def _run_lines(run: dict[str, Any]) -> list[str]:
     reason = run["learned_order_reason"]
     if run["learned_order_used"]:
-        learned = "used, from earlier runs" + (f". {reason}" if reason else "")
+        source = run.get("learned_order_source", "earlier runs")
+        learned = f"used, from {source}" + (f". {reason}" if reason else "")
     else:
         learned = f"not used ({reason or 'switched off'})"
     lines = [
